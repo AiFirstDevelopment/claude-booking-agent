@@ -59,17 +59,16 @@ export class BookingAgent {
 
   private async agentLoop(text: string): Promise<string> {
     this.messages.push({ role: 'user', content: text })
-    let response = await this.send()
-    if (response.stop_reason === 'tool_use') {
-      // Claude asked for tools: send its request back, run each tool, and send what each one found.
+    for (;;) {
+      const response = await this.send()
+      // Claude's whole response goes back into the conversation unchanged, thinking blocks included.
       this.messages.push({ role: 'assistant', content: response.content })
+      if (response.stop_reason !== 'tool_use') return textOf(response)
+      // Claude asked for tools: run each one, send back what it found, and ask Claude again.
       const results: Anthropic.ToolResultBlockParam[] = response.content
         .filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use')
         .map((call) => ({ type: 'tool_result', tool_use_id: call.id, content: runTool(this.studio, call.name, call.input) }))
       this.messages.push({ role: 'user', content: results })
-      response = await this.send()
     }
-    this.messages.push({ role: 'assistant', content: response.content })
-    return textOf(response)
   }
 }
