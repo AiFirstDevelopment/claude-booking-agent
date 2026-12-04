@@ -124,3 +124,22 @@ test('step 3: a reply that keeps calling tools stops at the limit, and the chat 
   assert.equal(await agent.reply('Hello?'), 'Hello again.')
   claude.done(agent.messages)
 })
+
+test('step 4: two tool calls in one response are both answered, in one message', async () => {
+  const claude = new FakeClaude([
+    {
+      tools: [
+        { name: 'search_classes', input: { date: TODAY, class_type: 'yoga' } },
+        { name: 'search_classes', input: { date: '2026-12-08', class_type: 'yoga' } },
+      ],
+    },
+    { text: 'Yoga is at 07:00 both days.' },
+  ])
+  const agent = new BookingAgent(claude.client, new Studio(TODAY))
+  await agent.reply('Yoga today or tomorrow?')
+  const results = resultsIn(claude, 1)
+  assert.equal(results.length, 2)
+  assert.match(String(results[0].content), new RegExp(`c-${TODAY}-0700`))
+  assert.match(String(results[1].content), /c-2026-12-08-0700/)
+  claude.done(agent.messages)
+})

@@ -36,6 +36,7 @@ export class BookingAgent {
     return [
       'You are the booking assistant of Juniper Street Studio, a fitness studio.',
       'You help members find, book and cancel classes. Be brief and friendly.',
+      'When you need several lookups that do not depend on each other, ask for them all at once.',
       `Today is ${this.studio.today}.`,
     ].join('\n')
   }
@@ -90,10 +91,16 @@ export class BookingAgent {
           return this.giveUp(start, `Unexpected stop reason ${response.stop_reason}.`)
       }
       if (round === MAX_TOOL_ROUNDS) return this.giveUp(start, `${MAX_TOOL_ROUNDS} rounds of tool calls in one reply.`)
-      // Claude asked for tools: run each one, send back what it found, and ask Claude again.
-      const results: Anthropic.ToolResultBlockParam[] = response.content
-        .filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use')
-        .map((call) => ({ type: 'tool_result', tool_use_id: call.id, content: runTool(this.studio, call.name, call.input) }))
+      // Claude asked for tools: run them all at the same time, send every result back in one message, results
+      // before anything else in it, and ask Claude again.
+      const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use')
+      const results = await Promise.all(
+        calls.map(async (call): Promise<Anthropic.ToolResultBlockParam> => ({
+          type: 'tool_result',
+          tool_use_id: call.id,
+          content: await runTool(this.studio, call.name, call.input),
+        })),
+      )
       this.messages.push({ role: 'user', content: results })
     }
   }

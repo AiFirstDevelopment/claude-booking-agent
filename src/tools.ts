@@ -68,15 +68,15 @@ export const tools: Anthropic.Tool[] = [
 ]
 
 /** Runs the tool Claude asked for and returns what it found, as text for Claude to read. */
-export function runTool(studio: Studio, name: string, input: unknown): string {
+export async function runTool(studio: Studio, name: string, input: unknown): Promise<string> {
   try {
-    return JSON.stringify(run(studio, name, input as Record<string, string>))
+    return JSON.stringify(await run(studio, name, input as Record<string, string>))
   } catch (error) {
     return `Error: ${(error as Error).message}`
   }
 }
 
-function run(studio: Studio, name: string, input: Record<string, string>) {
+async function run(studio: Studio, name: string, input: Record<string, string>) {
   switch (name) {
     case 'search_classes':
       return studio.searchClasses(input.date, input.class_type as ClassType | 'any')
