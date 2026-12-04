@@ -186,3 +186,10 @@ test('step 6: every tool says what it does, when to use it and when to use anoth
   assert.match(search, /find_member/, 'search_classes says when to use find_member instead')
   assert.match(find, /bookings/, 'find_member says it returns bookings')
 })
+
+test('step 7: every tool is strict, so the inputs Claude sends always match its schema', () => {
+  for (const tool of tools) {
+    assert.equal(tool.strict, true, `${tool.name} is not strict`)
+    assert.equal((tool.input_schema as { additionalProperties?: boolean }).additionalProperties, false, `${tool.name} allows extra inputs`)
+  }
+})
