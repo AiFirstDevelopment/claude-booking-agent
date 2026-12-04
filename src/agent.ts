@@ -98,7 +98,7 @@ export class BookingAgent {
         calls.map(async (call): Promise<Anthropic.ToolResultBlockParam> => ({
           type: 'tool_result',
           tool_use_id: call.id,
-          content: await runTool(this.studio, call.name, call.input),
+          ...(await runTool(this.studio, call.name, call.input)),
         })),
       )
       this.messages.push({ role: 'user', content: results })

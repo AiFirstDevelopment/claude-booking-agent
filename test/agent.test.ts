@@ -143,3 +143,32 @@ test('step 4: two tool calls in one response are both answered, in one message',
   assert.match(String(results[1].content), /c-2026-12-08-0700/)
   claude.done(agent.messages)
 })
+
+test('step 5: a refusal, an empty result and a timeout each say what they are', async () => {
+  const claude = new FakeClaude([
+    {
+      tools: [
+        { name: 'book_class', input: { member_id: 'm-101', class_id: 'c-2026-12-08-1200' } },
+        { name: 'search_classes', input: { date: '2026-12-25', class_type: 'yoga' } },
+      ],
+    },
+    { text: 'Spin is full and there is no yoga on Christmas.' },
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
+    { text: 'Our system is slow; please try again.' },
+  ])
+  const studio = new Studio(TODAY)
+  const agent = new BookingAgent(claude.client, studio)
+  await agent.reply('Book spin tomorrow, and yoga on Christmas')
+  const [full, empty] = resultsIn(claude, 1)
+  assert.equal(full.is_error, true)
+  assert.match(String(full.content), /^Refused by the studio: .*full.*will not change/)
+  assert.equal(empty.is_error, undefined)
+  assert.equal(empty.content, 'No yoga classes on 2026-12-25.')
+
+  studio.available = false
+  await agent.reply('What have I booked? ana@example.com')
+  const [down] = resultsIn(claude, 3)
+  assert.equal(down.is_error, true)
+  assert.match(String(down.content), /^Temporary failure: .*may work/)
+  claude.done(agent.messages)
+})
