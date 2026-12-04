@@ -3,25 +3,36 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { CLASS_TYPES, type ClassType, Studio, StudioError, StudioUnavailableError } from './studio.ts'
 
 export const tools: Anthropic.Tool[] = [
-  // search_classes and find_member start with one-line descriptions; step 6 shows what full ones change.
   {
     name: 'search_classes',
-    description: 'Searches the class schedule.',
+    description:
+      'Lists the classes on the studio schedule for one date: each class with its id, type, time, instructor and ' +
+      'how many places are booked out of its capacity. Use it to find a class to book or to answer what is on. ' +
+      "It does not show any member's bookings: for those, use find_member. The schedule covers today and the " +
+      'next six days.',
     input_schema: {
       type: 'object',
       properties: {
-        date: { type: 'string' },
-        class_type: { type: 'string', enum: [...CLASS_TYPES, 'any'] },
+        date: { type: 'string', description: 'The date, as YYYY-MM-DD.' },
+        class_type: {
+          type: 'string',
+          enum: [...CLASS_TYPES, 'any'],
+          description: 'One type of class, or any for every class that day.',
+        },
       },
       required: ['date', 'class_type'],
     },
   },
   {
     name: 'find_member',
-    description: 'Finds a member.',
+    description:
+      'Looks up one member by their email address and returns their member id, name, class credits and current ' +
+      'bookings, each with its booking id. Use it before booking or cancelling, and whenever a member asks what ' +
+      'they have booked or how many credits they have. It searches by email only; if the member gives a name, ask ' +
+      'for their email.',
     input_schema: {
       type: 'object',
-      properties: { email: { type: 'string' } },
+      properties: { email: { type: 'string', description: "The member's email address." } },
       required: ['email'],
     },
   },
