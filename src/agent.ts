@@ -1,0 +1,64 @@
+// The booking agent: the conversation with Claude, one turn at a time.
+import Anthropic from '@anthropic-ai/sdk'
+import { Studio } from './studio.ts'
+
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+type Effort = (typeof EFFORTS)[number]
+
+export const MODEL = process.env.CLAUDE_MODEL ?? 'claude-opus-5-5'
+export const EFFORT: Effort = EFFORTS.find((e) => e === process.env.CLAUDE_EFFORT) ?? 'low'
+export const MAX_TOKENS = 8000
+
+/** The text Claude wrote in a response, its text blocks joined. */
+export const textOf = (response: Anthropic.Message) =>
+  response.content
+    .filter((block): block is Anthropic.TextBlock => block.type === 'text')
+    .map((block) => block.text)
+    .join('\n')
+
+export class BookingAgent {
+  /** The whole conversation, sent with every request. Earlier messages are never changed. */
+  readonly messages: Anthropic.MessageParam[] = []
+
+  constructor(
+    private readonly client: Anthropic,
+    private readonly studio: Studio,
+  ) {}
+
+  private get system() {
+    return [
+      'You are the booking assistant of Juniper Street Studio, a fitness studio.',
+      'You help members find, book and cancel classes. Be brief and friendly.',
+      `Today is ${this.studio.today}.`,
+    ].join('\n')
+  }
+
+  private send() {
+    return this.client.messages.create({
+      model: MODEL,
+      max_tokens: MAX_TOKENS,
+      output_config: { effort: EFFORT },
+      system: this.system,
+      messages: this.messages,
+    })
+  }
+
+  /** Sends what the member typed and returns Claude's answer. */
+  async reply(text: string): Promise<string> {
+    const start = this.messages.length
+    try {
+      return await this.agentLoop(text)
+    } catch (error) {
+      // A request that failed leaves no half-finished exchange behind, so the chat can go on.
+      this.messages.length = start
+      throw error
+    }
+  }
+
+  private async agentLoop(text: string): Promise<string> {
+    this.messages.push({ role: 'user', content: text })
+    const response = await this.send()
+    this.messages.push({ role: 'assistant', content: response.content })
+    return textOf(response)
+  }
+}

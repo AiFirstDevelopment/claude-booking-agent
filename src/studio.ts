@@ -1,0 +1,147 @@
+// The studio's back office: members, classes and bookings for a fictional fitness studio.
+// Everything lives in memory and is seeded fresh on every run, so nothing here needs a database.
+
+export type ClassType = 'yoga' | 'spin' | 'pilates' | 'strength'
+export const CLASS_TYPES: ClassType[] = ['yoga', 'spin', 'pilates', 'strength']
+
+export interface Member {
+  id: string
+  name: string
+  email: string
+  credits: number
+}
+
+export interface StudioClass {
+  id: string
+  type: ClassType
+  date: string // YYYY-MM-DD
+  time: string // HH:MM, studio time
+  durationMinutes: number
+  instructor: string
+  room: string
+  level: string
+  capacity: number
+  booked: number
+  equipment: string
+  notes: string
+}
+
+export interface Booking {
+  id: string
+  memberId: string
+  classId: string
+}
+
+/** A request the studio refuses: an unknown id, a full class, no credits left. */
+export class StudioError extends Error {}
+
+/** The back office did not answer. Trying again later may work. */
+export class StudioUnavailableError extends Error {}
+
+const SCHEDULE: { time: string; type: ClassType; instructor: string; room: string; level: string; equipment: string }[] = [
+  { time: '07:00', type: 'yoga', instructor: 'Maya Lind', room: 'Studio A', level: 'all levels', equipment: 'mat provided' },
+  { time: '12:00', type: 'spin', instructor: 'Theo Grant', room: 'Bike room', level: 'intermediate', equipment: 'cycling shoes optional' },
+  { time: '18:00', type: 'pilates', instructor: 'Ines Duarte', room: 'Studio B', level: 'beginner', equipment: 'reformer' },
+  { time: '19:00', type: 'strength', instructor: 'Sam Cole', room: 'Studio A', level: 'intermediate', equipment: 'kettlebells' },
+]
+
+const addDays = (date: string, days: number) => {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+export class Studio {
+  readonly today: string
+  /** Set to false to make every request fail as if the back office were down. */
+  available = true
+  private members: Member[]
+  private classes: StudioClass[] = []
+  private bookings: Booking[] = []
+  private nextBooking = 1
+  /** Chats handed to the front desk, each with the reason. */
+  readonly handOffs: string[] = []
+
+  // Today in the computer's own time zone, as YYYY-MM-DD.
+  constructor(today = new Date().toLocaleDateString('en-CA')) {
+    this.today = today
+    this.members = [
+      { id: 'm-101', name: 'Ana Ruiz', email: 'ana@example.com', credits: 5 },
+      { id: 'm-102', name: 'Ben Okafor', email: 'ben@example.com', credits: 0 },
+      { id: 'm-103', name: 'Chloe Park', email: 'chloe@example.com', credits: 2 },
+    ]
+    for (let day = 0; day < 7; day++) {
+      const date = addDays(today, day)
+      for (const slot of SCHEDULE) {
+        this.classes.push({
+          id: `c-${date}-${slot.time.replace(':', '')}`,
+          type: slot.type,
+          date,
+          time: slot.time,
+          durationMinutes: slot.type === 'spin' ? 45 : 60,
+          instructor: slot.instructor,
+          room: slot.room,
+          level: slot.level,
+          capacity: slot.type === 'pilates' ? 8 : 16,
+          // Tomorrow's spin class is full, so there is always one class that can't be booked.
+          booked: day === 1 && slot.type === 'spin' ? 16 : 3,
+          equipment: slot.equipment,
+          notes: 'Arrive 10 minutes early. Towels at the front desk.',
+        })
+      }
+    }
+  }
+
+  private check() {
+    if (!this.available) throw new StudioUnavailableError('The studio back office did not answer.')
+  }
+
+  findMember(email: string): Member | undefined {
+    this.check()
+    return this.members.find((m) => m.email.toLowerCase() === email.trim().toLowerCase())
+  }
+
+  searchClasses(date: string, type: ClassType | 'any'): StudioClass[] {
+    this.check()
+    return this.classes.filter((c) => c.date === date && (type === 'any' || c.type === type))
+  }
+
+  bookClass(memberId: string, classId: string): Booking {
+    this.check()
+    const member = this.members.find((m) => m.id === memberId)
+    if (!member) throw new StudioError(`No member has the id ${memberId}.`)
+    const cls = this.classes.find((c) => c.id === classId)
+    if (!cls) throw new StudioError(`No class has the id ${classId}.`)
+    if (this.bookings.some((b) => b.memberId === memberId && b.classId === classId)) {
+      throw new StudioError(`${member.name} is already booked into ${classId}.`)
+    }
+    if (cls.booked >= cls.capacity) throw new StudioError(`The class ${classId} is full.`)
+    if (member.credits < 1) throw new StudioError(`${member.name} has no class credits left.`)
+    member.credits -= 1
+    cls.booked += 1
+    const booking = { id: `b-${this.nextBooking++}`, memberId, classId }
+    this.bookings.push(booking)
+    return booking
+  }
+
+  cancelBooking(bookingId: string): Booking {
+    this.check()
+    const booking = this.bookings.find((b) => b.id === bookingId)
+    if (!booking) throw new StudioError(`No booking has the id ${bookingId}.`)
+    this.bookings = this.bookings.filter((b) => b.id !== bookingId)
+    const member = this.members.find((m) => m.id === booking.memberId)!
+    const cls = this.classes.find((c) => c.id === booking.classId)!
+    member.credits += 1
+    cls.booked -= 1
+    return booking
+  }
+
+  bookingsFor(memberId: string): Booking[] {
+    this.check()
+    return this.bookings.filter((b) => b.memberId === memberId)
+  }
+
+  handOff(reason: string) {
+    this.handOffs.push(reason)
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "claude-booking-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A booking agent for a fictional fitness studio, built with Claude one step at a time.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20.6" },
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc",
+    "test": "tsc && node --import tsx --test test/studio.test.ts test/agent.test.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
