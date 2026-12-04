@@ -8,7 +8,7 @@ not affiliated with Anthropic.
 
 ## Run it
 
-Node.js 20.6 or later.
+Node.js 20.6 or later and Git (`node -v` and `git --version` show what you have).
 
 ```bash
 git clone https://github.com/AiFirstDevelopment/claude-booking-agent.git
@@ -20,7 +20,9 @@ npm test
 `npm test` never calls Claude: a scripted stand-in for the Messages API (`test/fake-claude.ts`) answers instead, and
 checks every request the agent sends.
 
-To chat with the agent, it needs your Anthropic API key, which lasts for this terminal only:
+To chat with the agent, it needs your Anthropic API key, created in the
+[Claude Console](https://console.anthropic.com/settings/keys) under API keys. This asks for it without showing it, and
+keeps it for this terminal only:
 
 ```bash
 printf 'Anthropic API key: '; read -rs ANTHROPIC_API_KEY; export ANTHROPIC_API_KEY; echo
@@ -30,8 +32,31 @@ printf 'Anthropic API key: '; read -rs ANTHROPIC_API_KEY; export ANTHROPIC_API_K
 npm start
 ```
 
+Ask it something, such as *any yoga today?* Type `exit` to leave.
+
 It uses `claude-opus-5-5` at effort `low`. `CLAUDE_MODEL` and `CLAUDE_EFFORT` change them, for example
 `CLAUDE_MODEL=claude-haiku-5-5 npm start` for the cheapest runs.
+
+## Follow a step
+
+Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
+(the new ones fail), make the step's change in `src/`, and run them again. `git diff` prints nothing when your code
+matches the step. For step 1:
+
+```bash
+git switch -c my-agent start
+git checkout step-01 -- test/agent.test.ts
+npm test
+```
+
+After your change:
+
+```bash
+npm test
+git diff step-01
+```
+
+The changes, step by step, with a video for each: https://joelstevick.com/learn/booking-agent
 
 ## The steps
 
