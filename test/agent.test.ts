@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import type Anthropic from '@anthropic-ai/sdk'
 import { test } from 'node:test'
-import { BookingAgent, EFFORT, MODEL } from '../src/agent.ts'
+import { BookingAgent, EFFORT, HANDED_OFF, MAX_TOOL_ROUNDS, MODEL, RETRY_MAX_TOKENS } from '../src/agent.ts'
 import { Studio } from '../src/studio.ts'
 import { FakeClaude } from './fake-claude.ts'
 
@@ -78,5 +78,49 @@ test('step 2: Claude can hand the chat to the front desk', async () => {
   const agent = new BookingAgent(claude.client, studio)
   await agent.reply('I want a refund')
   assert.deepEqual(studio.handOffs, ['Asked about a refund.'])
+  claude.done(agent.messages)
+})
+
+test('step 3: a response cut off by max_tokens is asked for again with more room, never used half-finished', async () => {
+  const claude = new FakeClaude([
+    { tools: [{ name: 'book_class', input: { member_id: 'm-101' } }], stop: 'max_tokens' },
+    { tools: [{ name: 'book_class', input: { member_id: 'm-101', class_id: `c-${TODAY}-0700` } }] },
+    { text: 'Booked.' },
+  ])
+  const studio = new Studio(TODAY)
+  const agent = new BookingAgent(claude.client, studio)
+  assert.equal(await agent.reply('Book me into yoga today'), 'Booked.')
+  assert.equal(claude.requests[1].max_tokens, RETRY_MAX_TOKENS)
+  assert.equal(studio.bookingsFor('m-101').length, 1)
+  claude.done(agent.messages)
+})
+
+test('step 3: a refusal is dropped from the conversation and the chat goes to the front desk', async () => {
+  const claude = new FakeClaude([{ text: 'Partial', stop: 'refusal' }, { text: 'Hello!' }])
+  const studio = new Studio(TODAY)
+  const agent = new BookingAgent(claude.client, studio)
+  assert.equal(await agent.reply('...'), HANDED_OFF)
+  assert.deepEqual(studio.handOffs, ['Claude declined to answer.'])
+  assert.equal(await agent.reply('Hello'), 'Hello!')
+  claude.done(agent.messages)
+})
+
+test('step 3: a response cut off twice goes to the front desk', async () => {
+  const claude = new FakeClaude([{ text: 'A very long', stop: 'max_tokens' }, { text: 'A very very long', stop: 'max_tokens' }])
+  const studio = new Studio(TODAY)
+  const agent = new BookingAgent(claude.client, studio)
+  assert.equal(await agent.reply('Tell me everything'), HANDED_OFF)
+  assert.deepEqual(agent.messages, [])
+  claude.done(agent.messages)
+})
+
+test('step 3: a reply that keeps calling tools stops at the limit, and the chat can go on', async () => {
+  const search = { name: 'search_classes', input: { date: TODAY, class_type: 'any' } }
+  const claude = new FakeClaude([...Array.from({ length: MAX_TOOL_ROUNDS }, () => ({ tools: [search] })), { text: 'Hello again.' }])
+  const studio = new Studio(TODAY)
+  const agent = new BookingAgent(claude.client, studio)
+  assert.equal(await agent.reply('What is on today?'), HANDED_OFF)
+  assert.match(studio.handOffs[0], /rounds of tool calls/)
+  assert.equal(await agent.reply('Hello?'), 'Hello again.')
   claude.done(agent.messages)
 })

@@ -9,6 +9,12 @@ type Effort = (typeof EFFORTS)[number]
 export const MODEL = process.env.CLAUDE_MODEL ?? 'claude-opus-5-5'
 export const EFFORT: Effort = EFFORTS.find((e) => e === process.env.CLAUDE_EFFORT) ?? 'low'
 export const MAX_TOKENS = 8000
+/** A response cut off at MAX_TOKENS is asked for once more with this much room (the SDK allows about 21,000 without streaming). */
+export const RETRY_MAX_TOKENS = 20000
+/** The most rounds of tool calls in one reply. A safety stop, not the normal way to finish. */
+export const MAX_TOOL_ROUNDS = 10
+
+export const HANDED_OFF = "I've passed this chat to our front desk, and someone will get back to you shortly."
 
 /** The text Claude wrote in a response, its text blocks joined. */
 export const textOf = (response: Anthropic.Message) =>
@@ -18,7 +24,7 @@ export const textOf = (response: Anthropic.Message) =>
     .join('\n')
 
 export class BookingAgent {
-  /** The whole conversation, sent with every request. Earlier messages are never changed. */
+  /** The whole conversation, sent with every request. Earlier messages are never changed; an unfinished exchange may be dropped. */
   readonly messages: Anthropic.MessageParam[] = []
 
   constructor(
@@ -34,10 +40,10 @@ export class BookingAgent {
     ].join('\n')
   }
 
-  private send() {
+  private send(maxTokens = MAX_TOKENS) {
     return this.client.messages.create({
       model: MODEL,
-      max_tokens: MAX_TOKENS,
+      max_tokens: maxTokens,
       output_config: { effort: EFFORT },
       system: this.system,
       tools,
@@ -49,7 +55,7 @@ export class BookingAgent {
   async reply(text: string): Promise<string> {
     const start = this.messages.length
     try {
-      return await this.agentLoop(text)
+      return await this.agentLoop(text, start)
     } catch (error) {
       // A request that failed leaves no half-finished exchange behind, so the chat can go on.
       this.messages.length = start
@@ -57,18 +63,48 @@ export class BookingAgent {
     }
   }
 
-  private async agentLoop(text: string): Promise<string> {
+  private async agentLoop(text: string, start: number): Promise<string> {
     this.messages.push({ role: 'user', content: text })
-    for (;;) {
-      const response = await this.send()
-      // Claude's whole response goes back into the conversation unchanged, thinking blocks included.
-      this.messages.push({ role: 'assistant', content: response.content })
-      if (response.stop_reason !== 'tool_use') return textOf(response)
+    for (let round = 1; ; round++) {
+      let response = await this.send()
+      if (response.stop_reason === 'max_tokens') {
+        // Cut off before it finished, perhaps in the middle of a tool call: ask once more with more room.
+        response = await this.send(RETRY_MAX_TOKENS)
+      }
+      switch (response.stop_reason) {
+        case 'end_turn':
+          if (response.content.length === 0) return this.giveUp(start, 'Claude sent an empty answer.')
+          // Claude's whole response goes back into the conversation unchanged, thinking blocks included.
+          this.messages.push({ role: 'assistant', content: response.content })
+          return textOf(response)
+        case 'tool_use':
+          this.messages.push({ role: 'assistant', content: response.content })
+          break
+        case 'refusal':
+          return this.giveUp(start, 'Claude declined to answer.')
+        case 'max_tokens':
+        case 'model_context_window_exceeded':
+          return this.giveUp(start, 'The answer did not fit.')
+        default:
+          // pause_turn comes only from server tools and stop_sequence only from stop sequences; this agent uses neither.
+          return this.giveUp(start, `Unexpected stop reason ${response.stop_reason}.`)
+      }
+      if (round === MAX_TOOL_ROUNDS) return this.giveUp(start, `${MAX_TOOL_ROUNDS} rounds of tool calls in one reply.`)
       // Claude asked for tools: run each one, send back what it found, and ask Claude again.
       const results: Anthropic.ToolResultBlockParam[] = response.content
         .filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use')
         .map((call) => ({ type: 'tool_result', tool_use_id: call.id, content: runTool(this.studio, call.name, call.input) }))
       this.messages.push({ role: 'user', content: results })
     }
+  }
+
+  /**
+   * Drops the unfinished exchange, back to the member's message that started it, and hands the chat to a person.
+   * Any partial answer is discarded, as Anthropic's docs say for a refusal, and no tool call is left unanswered.
+   */
+  private giveUp(start: number, reason: string) {
+    this.messages.length = start
+    this.studio.handOff(reason)
+    return HANDED_OFF
   }
 }
