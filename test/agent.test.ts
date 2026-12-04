@@ -43,3 +43,40 @@ test('step 1: Claude asks to search classes, the agent runs the search and sends
   assert.match(String(result.content), new RegExp(`c-${TODAY}-0700`))
   claude.done(agent.messages)
 })
+
+test('step 2: the loop keeps going while Claude asks for tools: find the member, search, book', async () => {
+  const claude = new FakeClaude([
+    { thinking: true, tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
+    { thinking: true, tools: [{ name: 'search_classes', input: { date: TODAY, class_type: 'yoga' } }] },
+    { tools: [{ name: 'book_class', input: { member_id: 'm-101', class_id: `c-${TODAY}-0700` } }] },
+    { text: 'Booked: yoga at 07:00.' },
+  ])
+  const studio = new Studio(TODAY)
+  const agent = new BookingAgent(claude.client, studio)
+  assert.equal(await agent.reply('Book me into yoga today, ana@example.com'), 'Booked: yoga at 07:00.')
+  assert.equal(studio.bookingsFor('m-101').length, 1)
+  claude.done(agent.messages)
+})
+
+test('step 2: a booking the studio refuses comes back to Claude, not a crash', async () => {
+  const claude = new FakeClaude([
+    { tools: [{ name: 'book_class', input: { member_id: 'm-101', class_id: 'c-2026-12-08-1200' } }] },
+    { text: 'That class is full.' },
+  ])
+  const agent = new BookingAgent(claude.client, new Studio(TODAY))
+  assert.equal(await agent.reply('Book spin tomorrow'), 'That class is full.')
+  assert.match(String(resultsIn(claude, 1)[0].content), /full/)
+  claude.done(agent.messages)
+})
+
+test('step 2: Claude can hand the chat to the front desk', async () => {
+  const claude = new FakeClaude([
+    { tools: [{ name: 'hand_off', input: { reason: 'Asked about a refund.' } }] },
+    { text: 'Someone from the front desk will contact you.' },
+  ])
+  const studio = new Studio(TODAY)
+  const agent = new BookingAgent(claude.client, studio)
+  await agent.reply('I want a refund')
+  assert.deepEqual(studio.handOffs, ['Asked about a refund.'])
+  claude.done(agent.messages)
+})
