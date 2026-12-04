@@ -30,3 +30,16 @@ test('a request that fails leaves the chat able to go on', async () => {
   assert.equal(await agent.reply('Hello again'), 'Hello!')
   claude.done(agent.messages)
 })
+
+test('step 1: Claude asks to search classes, the agent runs the search and sends back what it found', async () => {
+  const claude = new FakeClaude([
+    { thinking: true, tools: [{ name: 'search_classes', input: { date: TODAY, class_type: 'yoga' } }] },
+    { text: 'Yoga is at 07:00 with Maya Lind.' },
+  ])
+  const agent = new BookingAgent(claude.client, new Studio(TODAY))
+  assert.equal(await agent.reply('Any yoga today?'), 'Yoga is at 07:00 with Maya Lind.')
+  assert.ok(claude.requests[0].tools?.some((t) => (t as Anthropic.Tool).name === 'search_classes'))
+  const [result] = resultsIn(claude, 1)
+  assert.match(String(result.content), new RegExp(`c-${TODAY}-0700`))
+  claude.done(agent.messages)
+})

@@ -1,6 +1,7 @@
 // The booking agent: the conversation with Claude, one turn at a time.
 import Anthropic from '@anthropic-ai/sdk'
 import { Studio } from './studio.ts'
+import { runTool, tools } from './tools.ts'
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 type Effort = (typeof EFFORTS)[number]
@@ -39,6 +40,7 @@ export class BookingAgent {
       max_tokens: MAX_TOKENS,
       output_config: { effort: EFFORT },
       system: this.system,
+      tools,
       messages: this.messages,
     })
   }
@@ -57,7 +59,16 @@ export class BookingAgent {
 
   private async exchange(text: string): Promise<string> {
     this.messages.push({ role: 'user', content: text })
-    const response = await this.send()
+    let response = await this.send()
+    if (response.stop_reason === 'tool_use') {
+      // Claude asked for tools: send its request back, run each tool, and send what each one found.
+      this.messages.push({ role: 'assistant', content: response.content })
+      const results: Anthropic.ToolResultBlockParam[] = response.content
+        .filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use')
+        .map((call) => ({ type: 'tool_result', tool_use_id: call.id, content: runTool(this.studio, call.name, call.input) }))
+      this.messages.push({ role: 'user', content: results })
+      response = await this.send()
+    }
     this.messages.push({ role: 'assistant', content: response.content })
     return textOf(response)
   }
