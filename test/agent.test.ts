@@ -3,6 +3,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { test } from 'node:test'
 import { BookingAgent, EFFORT, HANDED_OFF, MAX_TOOL_ROUNDS, MODEL, RETRY_MAX_TOKENS } from '../src/agent.ts'
 import { Studio } from '../src/studio.ts'
+import { tools } from '../src/tools.ts'
 import { FakeClaude } from './fake-claude.ts'
 
 const TODAY = '2026-12-07'
@@ -171,4 +172,17 @@ test('step 5: a refusal, an empty result and a timeout each say what they are', 
   assert.equal(down.is_error, true)
   assert.match(String(down.content), /^Temporary failure: .*may work/)
   claude.done(agent.messages)
+})
+
+test('step 6: every tool says what it does, when to use it and when to use another, in three sentences or more', () => {
+  for (const tool of tools) {
+    const sentences = (tool.description ?? '').split(/[.!?](?:\s|$)/).filter((s) => s.trim()).length
+    assert.ok(sentences >= 3, `${tool.name} has ${sentences} sentences`)
+    for (const [name, property] of Object.entries(tool.input_schema.properties ?? {})) {
+      assert.ok((property as { description?: string }).description, `${tool.name}.${name} has no description`)
+    }
+  }
+  const [search, find] = ['search_classes', 'find_member'].map((n) => tools.find((t) => t.name === n)!.description!)
+  assert.match(search, /find_member/, 'search_classes says when to use find_member instead')
+  assert.match(find, /bookings/, 'find_member says it returns bookings')
 })
