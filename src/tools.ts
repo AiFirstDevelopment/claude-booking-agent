@@ -2,6 +2,8 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { CLASS_TYPES, type ClassType, Studio, StudioError, StudioUnavailableError } from './studio.ts'
 
+// strict: true makes every tool call Claude sends match its schema exactly: every required input there, nothing
+// extra, each value of the right type and format.
 export const tools: Anthropic.Tool[] = [
   {
     name: 'search_classes',
@@ -10,10 +12,11 @@ export const tools: Anthropic.Tool[] = [
       'how many places are booked out of its capacity. Use it to find a class to book or to answer what is on. ' +
       "It does not show any member's bookings: for those, use find_member. The schedule covers today and the " +
       'next six days.',
+    strict: true,
     input_schema: {
       type: 'object',
       properties: {
-        date: { type: 'string', description: 'The date, as YYYY-MM-DD.' },
+        date: { type: 'string', format: 'date', description: 'The date, as YYYY-MM-DD.' },
         class_type: {
           type: 'string',
           enum: [...CLASS_TYPES, 'any'],
@@ -21,6 +24,7 @@ export const tools: Anthropic.Tool[] = [
         },
       },
       required: ['date', 'class_type'],
+      additionalProperties: false,
     },
   },
   {
@@ -30,10 +34,12 @@ export const tools: Anthropic.Tool[] = [
       'bookings, each with its booking id. Use it before booking or cancelling, and whenever a member asks what ' +
       'they have booked or how many credits they have. It searches by email only; if the member gives a name, ask ' +
       'for their email.',
+    strict: true,
     input_schema: {
       type: 'object',
-      properties: { email: { type: 'string', description: "The member's email address." } },
+      properties: { email: { type: 'string', format: 'email', description: "The member's email address." } },
       required: ['email'],
+      additionalProperties: false,
     },
   },
   {
@@ -42,6 +48,7 @@ export const tools: Anthropic.Tool[] = [
       'Books one member into one class, using one of their class credits. It refuses a full class, a member with ' +
       'no credits, or a class the member is already booked into, and says which. Take the member id from ' +
       'find_member and the class id from search_classes; never guess either.',
+    strict: true,
     input_schema: {
       type: 'object',
       properties: {
@@ -49,6 +56,7 @@ export const tools: Anthropic.Tool[] = [
         class_id: { type: 'string', description: 'The class id from search_classes, such as c-2026-12-07-0700.' },
       },
       required: ['member_id', 'class_id'],
+      additionalProperties: false,
     },
   },
   {
@@ -56,10 +64,12 @@ export const tools: Anthropic.Tool[] = [
     description:
       "Cancels one booking and gives the member's class credit back. Take the booking id from find_member's " +
       'bookings. Confirm with the member which class they mean before cancelling.',
+    strict: true,
     input_schema: {
       type: 'object',
       properties: { booking_id: { type: 'string', description: 'The booking id from find_member, such as b-1.' } },
       required: ['booking_id'],
+      additionalProperties: false,
     },
   },
   {
@@ -68,12 +78,14 @@ export const tools: Anthropic.Tool[] = [
       'Hands the chat to a person at the front desk. Use it when the member asks for a person, or asks for ' +
       'something these tools cannot do, such as a refund, a membership change or a complaint. The member is told ' +
       'someone will follow up.',
+    strict: true,
     input_schema: {
       type: 'object',
       properties: {
         reason: { type: 'string', description: 'What the member needs, in one sentence, for the person taking over.' },
       },
       required: ['reason'],
+      additionalProperties: false,
     },
   },
 ]
