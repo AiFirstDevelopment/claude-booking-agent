@@ -1,6 +1,6 @@
 // The tools Claude can ask the agent to run, and the code that runs them.
 import type Anthropic from '@anthropic-ai/sdk'
-import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
+import { createSdkMcpServer, type HookCallbackMatcher, type HookEvent, tool } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import { CLASS_TYPES, type ClassType, Studio, StudioError, type StudioClass, StudioUnavailableError } from './studio.ts'
 
@@ -99,6 +99,8 @@ export const tools: Anthropic.Tool[] = [
 /** What the code knows about one chat: the member find_member matched first. The chat stays with that member. */
 export interface Chat {
   memberId?: string
+  /** The member's facts as the SDK agent's hook last gave them to Claude. */
+  factsSent?: string
 }
 
 /**
@@ -128,11 +130,12 @@ export interface ToolOutcome {
 /**
  * Runs the tool Claude asked for. A failure is marked is_error and says what kind it is, so Claude can act on it:
  * try again when the back office didn't answer, explain when the studio refused. Finding nothing is not a failure.
+ * With byHooks, the tool leaves step 9's late cancellations and step 10's trim to the SDK agent's hooks.
  */
-export async function runTool(studio: Studio, chat: Chat, name: string, input: unknown): Promise<ToolOutcome> {
+export async function runTool(studio: Studio, chat: Chat, name: string, input: unknown, byHooks = false): Promise<ToolOutcome> {
   const args = input as Record<string, string>
   try {
-    return { content: describe(name, args, await run(studio, chat, name, args)) }
+    return { content: describe(name, args, await run(studio, chat, name, args, byHooks)) }
   } catch (error) {
     if (error instanceof NotAllowedError) return { is_error: true, content: `Not allowed: ${error.message}` }
     if (error instanceof StudioUnavailableError) {
@@ -166,10 +169,28 @@ function matchedMember(chat: Chat) {
   return chat.memberId
 }
 
-async function run(studio: Studio, chat: Chat, name: string, input: Record<string, string>) {
+/**
+ * Step 9's rule: a booking of the chat's member whose class is less than 24 hours away is a person's decision. It is
+ * handed to the front desk, and the reason it can't be cancelled here is returned; nothing when it can be.
+ */
+export function lateCancellation(studio: Studio, chat: Chat, bookingId: string): string | undefined {
+  const booking = chat.memberId ? studio.bookingsFor(chat.memberId).find((b) => b.id === bookingId) : undefined
+  if (!booking) return undefined // Not the member's booking: the tool itself refuses it.
+  const hours = studio.hoursUntil(booking.classId)
+  if (hours >= LATE_CANCELLATION_HOURS) return undefined
+  studio.handOff(`Late cancellation: ${chat.memberId} asks to cancel ${booking.id}, ${booking.classId}, ${Math.floor(hours)} hours away.`)
+  return (
+    `${booking.classId} is less than ${LATE_CANCELLATION_HOURS} hours away, so ${booking.id} can't be cancelled here. ` +
+    'It has been passed to the front desk, who will decide and get back to the member.'
+  )
+}
+
+async function run(studio: Studio, chat: Chat, name: string, input: Record<string, string>, byHooks: boolean) {
   switch (name) {
-    case 'search_classes':
-      return studio.searchClasses(input.date, input.class_type as ClassType | 'any').map(forClaude)
+    case 'search_classes': {
+      const classes = studio.searchClasses(input.date, input.class_type as ClassType | 'any')
+      return byHooks ? classes : classes.map(forClaude)
+    }
     case 'find_member': {
       const member = studio.findMember(input.email)
       if (member && chat.memberId && member.id !== chat.memberId) {
@@ -190,14 +211,8 @@ async function run(studio: Studio, chat: Chat, name: string, input: Record<strin
         throw new NotAllowedError(`${input.booking_id} is not one of the bookings of ${memberId}, the member found in this chat.`)
       }
       // Too close to the class: the code refuses, whatever Claude asks, and hands the booking to a person.
-      const hours = studio.hoursUntil(booking.classId)
-      if (hours < LATE_CANCELLATION_HOURS) {
-        studio.handOff(`Late cancellation: ${memberId} asks to cancel ${booking.id}, ${booking.classId}, ${Math.floor(hours)} hours away.`)
-        throw new NotAllowedError(
-          `${booking.classId} is less than ${LATE_CANCELLATION_HOURS} hours away, so ${booking.id} can't be cancelled here. ` +
-            'It has been passed to the front desk, who will decide and get back to the member.',
-        )
-      }
+      const late = byHooks ? undefined : lateCancellation(studio, chat, booking.id)
+      if (late) throw new NotAllowedError(late)
       return studio.cancelBooking(booking.id)
     }
     case 'hand_off':
@@ -219,10 +234,10 @@ const fields = {
 
 /**
  * The same five tools as an MCP server inside the program, for the Claude Agent SDK: each with its name, description
- * and field descriptions from above, each call run by runTool with this chat's rules. The SDK names them
- * mcp__studio__search_classes and so on.
+ * and field descriptions from above, each call run by runTool with this chat's rules, all but the two that
+ * studioHooks applies. The SDK names them mcp__studio__search_classes and so on.
  */
-export function studioServer(studio: Studio, chat: Chat) {
+function studioServer(studio: Studio, chat: Chat) {
   return createSdkMcpServer({
     name: 'studio',
     // Five tools: Claude sees all of them from the start, rather than searching for them first.
@@ -231,9 +246,83 @@ export function studioServer(studio: Studio, chat: Chat) {
       const about = input_schema.properties as Record<string, { description: string }>
       const shape = Object.entries(fields[name as keyof typeof fields]).map(([key, type]) => [key, type.describe(about[key].description)])
       return tool(name, description!, Object.fromEntries(shape), async (input) => {
-        const { content, is_error } = await runTool(studio, chat, name, input)
+        const { content, is_error } = await runTool(studio, chat, name, input, true)
         return { content: [{ type: 'text', text: content }], isError: is_error }
       })
     }),
   })
+}
+
+type Hooks = Partial<Record<HookEvent, HookCallbackMatcher[]>>
+
+/**
+ * The SDK agent's hooks, which Claude Code runs around each call to the studio's tools:
+ * - before cancel_booking, step 9's rule denies a late cancellation, so the tool never runs; a hook that fails blocks
+ *   the call rather than letting it through;
+ * - after search_classes, step 10's trim rewrites the classes to the fields a booking uses before Claude sees them;
+ * - after any studio tool, step 11's facts about the member go to Claude with the result, once found and after each
+ *   change to them.
+ */
+function studioHooks(studio: Studio, chat: Chat): Hooks {
+  return {
+    PreToolUse: [
+      {
+        matcher: 'mcp__studio__cancel_booking',
+        onFailure: 'block',
+        hooks: [
+          async (input) => {
+            const { booking_id } = (input as { tool_input: { booking_id: string } }).tool_input
+            const late = lateCancellation(studio, chat, booking_id)
+            if (!late) return {}
+            return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Not allowed: ${late}` } }
+          },
+        ],
+      },
+    ],
+    PostToolUse: [
+      {
+        matcher: 'mcp__studio__search_classes',
+        hooks: [
+          async (input) => {
+            // An MCP tool's result arrives as its content blocks: here one text block, the classes as JSON, or the
+            // words for an empty search, which stay as they are.
+            const [block] = (input as { tool_response: { type: string; text: string }[] }).tool_response
+            let classes: unknown
+            try {
+              classes = JSON.parse(block.text)
+            } catch {
+              return {}
+            }
+            if (!Array.isArray(classes)) return {}
+            const text = JSON.stringify(classes.map(forClaude))
+            return { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: [{ type: 'text', text }] } }
+          },
+        ],
+      },
+      {
+        matcher: 'mcp__studio__.*',
+        hooks: [
+          async () => {
+            let facts: string | undefined
+            try {
+              facts = memberFacts(studio, chat)
+            } catch {
+              return {} // The back office did not answer; the facts go with the next result instead.
+            }
+            if (!facts || facts === chat.factsSent) return {}
+            chat.factsSent = facts
+            return { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: facts } }
+          },
+        ],
+      },
+    ],
+  }
+}
+
+/**
+ * What the SDK agent passes to query() for the studio: its MCP server and the hooks around its tools, always together.
+ * The server leaves step 9's and step 10's rules to the hooks, so on its own it would cancel a class an hour away.
+ */
+export function studioOptions(studio: Studio, chat: Chat) {
+  return { mcpServers: { studio: studioServer(studio, chat) }, hooks: studioHooks(studio, chat) }
 }

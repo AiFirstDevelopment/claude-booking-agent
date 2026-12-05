@@ -2,7 +2,8 @@
 // Each test lists, for each reply, the rounds of tool calls Claude "makes" and the answer it ends with. The fake does
 // what Claude Code does with an MCP server inside the program: it connects to the server the agent passes in
 // options.mcpServers, lists its tools and calls them over MCP, then yields a result message like the SDK's.
-// A call to a tool the options don't allow fails the test, as Claude Code would not run it without asking.
+// A call to a tool the options don't allow fails the test, as Claude Code would not run it without asking. From step
+// 16, it also runs the agent's PreToolUse and PostToolUse hooks around each call, as Claude Code does.
 import assert from 'node:assert/strict'
 
 export interface FakeReply {
@@ -19,7 +20,19 @@ export interface FakeCall {
   prompt: string
   options: Record<string, any>
   tools: string[]
-  results: { name: string; text: string; isError: boolean }[]
+  results: {
+    name: string
+    text: string
+    isError: boolean
+    /** A PreToolUse hook denied the call, so the tool never ran. */
+    denied?: boolean
+    /** A PostToolUse hook replaced what the tool returned. */
+    rewritten?: boolean
+    /** What the tool itself returned, before any PostToolUse hook. */
+    raw?: string
+    /** What PostToolUse hooks added for Claude next to the result. */
+    context?: string
+  }[]
   /** The session the result named. */
   session?: string
 }
@@ -61,6 +74,25 @@ class Pipe {
 
 let sessions = 0
 
+type Hook = (input: Record<string, unknown>, toolUseId: string, options: { signal: AbortSignal }) => Promise<any>
+
+/** A matcher as Claude Code reads it: letters, digits, _, -, spaces, | and , are exact names; anything else a regex. */
+const matches = (matcher: string | undefined, name: string) =>
+  !matcher || matcher === '*' || (/^[\w\s,|-]*$/.test(matcher) ? matcher.split(/[|,]/).map((m) => m.trim()).includes(name) : new RegExp(matcher).test(name))
+
+/** Every hook the options register for one event and tool, run in order; their hookSpecificOutput, one each. */
+async function runHooks(options: Record<string, any>, event: string, input: Record<string, unknown>) {
+  const outputs = []
+  for (const { matcher, hooks } of options.hooks?.[event] ?? []) {
+    if (!matches(matcher, input.tool_name as string)) continue
+    for (const hook of hooks as Hook[]) {
+      const output = await hook({ hook_event_name: event, ...input }, 'tool-use-1', { signal: new AbortController().signal })
+      if (output.hookSpecificOutput) outputs.push(output.hookSpecificOutput)
+    }
+  }
+  return outputs
+}
+
 export class FakeAgentSdk {
   readonly calls: FakeCall[] = []
   private readonly queue: FakeReply[]
@@ -90,8 +122,27 @@ export class FakeAgentSdk {
       for (const { name, input } of round) {
         const full = `mcp__${server}__${name}`
         assert.ok(options.allowedTools?.includes(full), `${full} is not in allowedTools, so it would not run without asking.`)
+        const before = await runHooks(options, 'PreToolUse', { tool_name: full, tool_input: input })
+        const deny = before.find((o) => o.permissionDecision === 'deny')
+        if (deny) {
+          // Claude Code names the hook before its reason, as it does for any hook that blocks a call.
+          call.results.push({ name, text: `PreToolUse:${full} hook error: ${deny.permissionDecisionReason}`, isError: true, denied: true })
+          continue
+        }
         const result = await pipe.request('tools/call', { name, arguments: input })
-        call.results.push({ name, text: result.content.map((c: { text: string }) => c.text).join('\n'), isError: result.isError === true })
+        const text = result.content.map((c: { text: string }) => c.text).join('\n')
+        const entry: FakeCall['results'][number] = { name, text, raw: text, isError: result.isError === true }
+        // Claude Code runs PostToolUse after a call that succeeded, with an MCP tool's content blocks as its response.
+        if (!entry.isError) {
+          for (const output of await runHooks(options, 'PostToolUse', { tool_name: full, tool_input: input, tool_response: result.content })) {
+            if (output.updatedToolOutput !== undefined) {
+              entry.text = output.updatedToolOutput.map((c: { text: string }) => c.text).join('\n')
+              entry.rewritten = true
+            }
+            if (output.additionalContext) entry.context = [entry.context, output.additionalContext].filter(Boolean).join('\n')
+          }
+        }
+        call.results.push(entry)
       }
     }
     if (config) await config.instance.close()

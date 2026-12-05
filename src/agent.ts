@@ -2,7 +2,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { Studio } from './studio.ts'
-import { type Chat, memberFacts, runTool, studioServer, tools } from './tools.ts'
+import { type Chat, memberFacts, runTool, studioOptions, tools } from './tools.ts'
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 type Effort = (typeof EFFORTS)[number]
@@ -232,7 +232,9 @@ export class SdkBookingAgent {
         strictMcpConfig: true,
         // A title of its own, so Claude Code does not ask a second model to name the chat from the member's message.
         title: 'Booking chat',
-        mcpServers: { studio: studioServer(this.studio, this.chat) },
+        // The studio's MCP server, and hooks around its tools for step 9's late cancellations, step 10's trim and
+        // step 11's member facts: one function gives both, so the server never runs without its rules.
+        ...studioOptions(this.studio, this.chat),
         // The studio's five tools run without asking; any other call is refused, never asked about.
         allowedTools: tools.map((t) => `mcp__studio__${t.name}`),
         permissionMode: 'dontAsk',
