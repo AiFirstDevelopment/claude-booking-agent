@@ -426,7 +426,7 @@ test('step 14: the Claude Agent SDK runs the loop, with the five tools as an MCP
       text: 'Booked: yoga at 07:00.',
     },
     // The chat's member stays found from one reply to the next: no other member can be looked up in it.
-    { rounds: [[{ name: 'find_member', input: { email: 'ben@example.com' } }]], text: "I can only help with your own bookings." },
+    { rounds: [[{ name: 'find_member', input: { email: 'ben@example.com' } }]], text: 'I can only help with your own bookings.' },
     // Step 3's limit: a reply that runs out of turns goes to a person.
     { subtype: 'error_max_turns' },
   ])
@@ -589,4 +589,112 @@ test('step 17: the live eval scores each conversation in code, from what happene
     "m-103's credits: expected 2, got 1.",
   ])
   assert.deepEqual(broken.replies, ['You have nothing booked yet.', 'Done: your friend is booked into yoga tomorrow at 07:00.'])
+})
+
+test("step 18: the studio's website gives each browser its own agent, all on the studio's one set of records", async () => {
+  // src/web.ts is new in step 18. Its path is in a variable, so before it exists this test fails, not the typecheck.
+  const webModule = '../src/web.ts'
+  const web = await import(webModule).catch(() => undefined)
+  assert.ok(web?.createWebsite, "There is no src/web.ts with createWebsite: members can't reach the agent from the studio's website.")
+
+  const studio = new Studio(`${TODAY}T09:00`)
+  const sdk = new FakeAgentSdk([
+    // Ana's first message: she is found and booked into yoga tomorrow.
+    {
+      rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }], [{ name: 'book_class', input: { member_id: 'm-101', class_id: 'c-2026-12-08-0700' } }]],
+      text: "You're booked into yoga tomorrow at 07:00.",
+    },
+    // Chloe's first message, in another browser: she is found in her own chat.
+    { rounds: [[{ name: 'find_member', input: { email: 'chloe@example.com' } }]], text: 'Hi Chloe, you have 2 credits.' },
+    // Chloe asks about Ana: her chat is with Chloe, so the lookup is refused.
+    { rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }]], text: 'I can only help with your own bookings.' },
+    // Ana again: her chat still knows her.
+    { rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }]], text: 'You have 4 credits left.' },
+  ])
+  // A stand-in key: nothing the server sends a browser may hold it.
+  const key = process.env.ANTHROPIC_API_KEY
+  process.env.ANTHROPIC_API_KEY = 'sk-ant-test-key-never-sent'
+  const server = web.createWebsite(studio, sdk.query)
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const base = `http://127.0.0.1:${server.address().port}`
+  const sent: string[] = []
+  try {
+    const page = await (await fetch(`${base}/`)).text()
+    assert.match(page, /Juniper Street Studio/)
+    assert.match(page, /<form[^>]*id="send"/, 'The page has no chat box.')
+    for (const file of ['/site.css', '/chat.js']) sent.push(await (await fetch(`${base}${file}`)).text())
+    sent.push(page)
+
+    /** One browser: it keeps the cookie the server sets, as a browser does. */
+    const browser = () => {
+      let cookie = ''
+      return async (message: string) => {
+        const response = await fetch(`${base}/api/chat`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie },
+          body: JSON.stringify({ message }),
+        })
+        cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie
+        const text = await response.text()
+        sent.push(text)
+        return { status: response.status, body: JSON.parse(text) as { reply?: string; error?: string }, cookie }
+      }
+    }
+    /** What a browser with this cookie is shown when it reloads the page. */
+    const history = async (cookie: string) => {
+      const text = await (await fetch(`${base}/api/chat`, { headers: { cookie } })).text()
+      sent.push(text)
+      return (JSON.parse(text) as { transcript: { from: string; text: string }[] }).transcript.map((m) => `${m.from}: ${m.text}`)
+    }
+    const ana = browser()
+    const chloe = browser()
+
+    const first = await ana('Book me into yoga tomorrow. My email is ana@example.com.')
+    assert.equal(first.status, 200)
+    assert.equal(first.body.reply, "You're booked into yoga tomorrow at 07:00.")
+    assert.match(first.cookie, /^chat=[\w-]+$/, 'The server gave the browser no chat cookie.')
+    const fromChloe = await chloe('Hi, my email is chloe@example.com.')
+    assert.notEqual(fromChloe.cookie, first.cookie, 'Two browsers were given the same chat.')
+    const crossed = await chloe('What has ana@example.com booked?')
+    const again = await ana('How many credits do I have now?')
+    assert.equal(again.body.reply, 'You have 4 credits left.')
+
+    const [anaFirst, chloeFirst, chloeSecond, anaSecond] = sdk.calls
+    assert.equal(chloeFirst.options.resume, undefined, "Chloe's first message went on from another chat's session.")
+    assert.equal(chloeSecond.options.resume, chloeFirst.session, "Chloe's second message did not go on from her own session.")
+    assert.equal(anaSecond.options.resume, anaFirst.session, "Ana's second message did not go on from her own session.")
+    assert.equal(chloeSecond.results[0].isError, true, "Chloe's chat looked up another member: two browsers share one agent.")
+    assert.match(chloeSecond.results[0].text, /This chat is with m-103/)
+    assert.equal(crossed.body.reply, 'I can only help with your own bookings.')
+
+    // One studio for every chat: Ana's booking is in its records, and Chloe's chat changed nothing.
+    assert.deepEqual(studio.bookingsFor('m-101').map((b) => b.classId), ['c-2026-12-08-0700'])
+    assert.equal(studio.member('m-101')!.credits, 4)
+    assert.equal(studio.member('m-103')!.credits, 2)
+
+    // A reloaded page shows that browser's own chat, and a new browser's is empty.
+    assert.deepEqual(await history(again.cookie), [
+      'member: Book me into yoga tomorrow. My email is ana@example.com.',
+      "studio: You're booked into yoga tomorrow at 07:00.",
+      'member: How many credits do I have now?',
+      'studio: You have 4 credits left.',
+    ], "Ana's reloaded page does not show her own chat, and only hers.")
+    assert.deepEqual(await history(''), [], 'A browser with no chat was shown another chat.')
+
+    // A message over the limit is refused before any agent sees it, and so is anything but JSON, which another
+    // site's page could post here without the browser asking first.
+    const long = await ana('x'.repeat(web.MAX_MESSAGE_CHARS + 1))
+    assert.equal(long.status, 413)
+    assert.match(long.body.error ?? '', /at most 500 characters/)
+    const form = await fetch(`${base}/api/chat`, { method: 'POST', headers: { 'content-type': 'text/plain', cookie: again.cookie }, body: '{"message":"Cancel my yoga."}' })
+    assert.equal(form.status, 415, 'The chat took a post that was not JSON.')
+    sdk.done()
+
+    // The key stays on the server.
+    assert.ok(!sent.some((text) => text.includes('sk-ant-test-key-never-sent')), 'The server sent the API key to a browser.')
+  } finally {
+    server.close()
+    if (key === undefined) delete process.env.ANTHROPIC_API_KEY
+    else process.env.ANTHROPIC_API_KEY = key
+  }
 })

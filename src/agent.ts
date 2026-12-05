@@ -47,13 +47,13 @@ export interface Usage {
   output: number
 }
 
-/** What the agent is told before the chat: who it is, what it does, and today's date on the studio's clock. */
+/** What the agent is told before the chat: who it is, what it does, and the date and time on the studio's clock. */
 export const systemPrompt = (studio: Studio) =>
   [
     'You are the booking assistant of Juniper Street Studio, a fitness studio.',
     'You help members find, book and cancel classes. Be brief and friendly.',
     'When you need several lookups that do not depend on each other, ask for them all at once.',
-    `Today is ${studio.today}.`,
+    `Today is ${studio.today}, and the time now is ${studio.time}.`,
   ].join('\n')
 
 export class BookingAgent {
