@@ -1,7 +1,7 @@
 // The booking agent: the conversation with Claude, one turn at a time.
 import Anthropic from '@anthropic-ai/sdk'
 import { Studio } from './studio.ts'
-import { runTool, tools } from './tools.ts'
+import { type Chat, runTool, tools } from './tools.ts'
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 type Effort = (typeof EFFORTS)[number]
@@ -26,6 +26,8 @@ export const textOf = (response: Anthropic.Message) =>
 export class BookingAgent {
   /** The whole conversation, sent with every request. Earlier messages are never changed; an unfinished exchange may be dropped. */
   readonly messages: Anthropic.MessageParam[] = []
+  /** The member this chat has found. The code, not Claude, decides who can be booked or cancelled. */
+  readonly chat: Chat = {}
 
   constructor(
     private readonly client: Anthropic,
@@ -98,7 +100,7 @@ export class BookingAgent {
         calls.map(async (call): Promise<Anthropic.ToolResultBlockParam> => ({
           type: 'tool_result',
           tool_use_id: call.id,
-          ...(await runTool(this.studio, call.name, call.input)),
+          ...(await runTool(this.studio, this.chat, call.name, call.input)),
         })),
       )
       this.messages.push({ role: 'user', content: results })

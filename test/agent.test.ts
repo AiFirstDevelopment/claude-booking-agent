@@ -61,12 +61,13 @@ test('step 2: the loop keeps going while Claude asks for tools: find the member,
 
 test('step 2: a booking the studio refuses comes back to Claude, not a crash', async () => {
   const claude = new FakeClaude([
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
     { tools: [{ name: 'book_class', input: { member_id: 'm-101', class_id: 'c-2026-12-08-1200' } }] },
     { text: 'That class is full.' },
   ])
   const agent = new BookingAgent(claude.client, new Studio(TODAY))
-  assert.equal(await agent.reply('Book spin tomorrow'), 'That class is full.')
-  assert.match(String(resultsIn(claude, 1)[0].content), /full/)
+  assert.equal(await agent.reply('Book spin tomorrow, ana@example.com'), 'That class is full.')
+  assert.match(String(resultsIn(claude, 2)[0].content), /full/)
   claude.done(agent.messages)
 })
 
@@ -84,14 +85,15 @@ test('step 2: Claude can hand the chat to the front desk', async () => {
 
 test('step 3: a response cut off by max_tokens is asked for again with more room, never used half-finished', async () => {
   const claude = new FakeClaude([
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
     { tools: [{ name: 'book_class', input: { member_id: 'm-101' } }], stop: 'max_tokens' },
     { tools: [{ name: 'book_class', input: { member_id: 'm-101', class_id: `c-${TODAY}-0700` } }] },
     { text: 'Booked.' },
   ])
   const studio = new Studio(TODAY)
   const agent = new BookingAgent(claude.client, studio)
-  assert.equal(await agent.reply('Book me into yoga today'), 'Booked.')
-  assert.equal(claude.requests[1].max_tokens, RETRY_MAX_TOKENS)
+  assert.equal(await agent.reply('Book me into yoga today, ana@example.com'), 'Booked.')
+  assert.equal(claude.requests[2].max_tokens, RETRY_MAX_TOKENS)
   assert.equal(studio.bookingsFor('m-101').length, 1)
   claude.done(agent.messages)
 })
@@ -147,6 +149,7 @@ test('step 4: two tool calls in one response are both answered, in one message',
 
 test('step 5: a refusal, an empty result and a timeout each say what they are', async () => {
   const claude = new FakeClaude([
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
     {
       tools: [
         { name: 'book_class', input: { member_id: 'm-101', class_id: 'c-2026-12-08-1200' } },
@@ -159,8 +162,8 @@ test('step 5: a refusal, an empty result and a timeout each say what they are', 
   ])
   const studio = new Studio(TODAY)
   const agent = new BookingAgent(claude.client, studio)
-  await agent.reply('Book spin tomorrow, and yoga on Christmas')
-  const [full, empty] = resultsIn(claude, 1)
+  await agent.reply('Book spin tomorrow, and yoga on Christmas. ana@example.com')
+  const [full, empty] = resultsIn(claude, 2)
   assert.equal(full.is_error, true)
   assert.match(String(full.content), /^Refused by the studio: .*full.*will not change/)
   assert.equal(empty.is_error, undefined)
@@ -168,7 +171,7 @@ test('step 5: a refusal, an empty result and a timeout each say what they are', 
 
   studio.available = false
   await agent.reply('What have I booked? ana@example.com')
-  const [down] = resultsIn(claude, 3)
+  const [down] = resultsIn(claude, 4)
   assert.equal(down.is_error, true)
   assert.match(String(down.content), /^Temporary failure: .*may work/)
   claude.done(agent.messages)
@@ -192,4 +195,68 @@ test('step 7: every tool is strict, so the inputs Claude sends always match its 
     assert.equal(tool.strict, true, `${tool.name} is not strict`)
     assert.equal((tool.input_schema as { additionalProperties?: boolean }).additionalProperties, false, `${tool.name} allows extra inputs`)
   }
+})
+
+test('step 8: nothing is booked until the chat has found the member, and then only for that member', async () => {
+  const claude = new FakeClaude([
+    { tools: [{ name: 'book_class', input: { member_id: 'm-101', class_id: `c-${TODAY}-0700` } }] },
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
+    { tools: [{ name: 'book_class', input: { member_id: 'm-103', class_id: `c-${TODAY}-0700` } }] },
+    { tools: [{ name: 'book_class', input: { member_id: 'm-101', class_id: `c-${TODAY}-0700` } }] },
+    { text: 'Booked: yoga at 07:00.' },
+  ])
+  const studio = new Studio(TODAY)
+  const agent = new BookingAgent(claude.client, studio)
+  assert.equal(await agent.reply('Book yoga today for m-101'), 'Booked: yoga at 07:00.')
+  const [unknown] = resultsIn(claude, 1)
+  assert.equal(unknown.is_error, true)
+  assert.match(String(unknown.content), /^Not allowed: .*find_member/)
+  const [someoneElse] = resultsIn(claude, 3)
+  assert.equal(someoneElse.is_error, true)
+  assert.match(String(someoneElse.content), /^Not allowed: .*m-101/)
+  assert.equal(studio.bookingsFor('m-103').length, 0)
+  assert.equal(studio.bookingsFor('m-101').length, 1)
+  claude.done(agent.messages)
+})
+
+test('step 8: only a booking of the member the chat has found can be cancelled', async () => {
+  const studio = new Studio(TODAY)
+  const chloes = studio.bookClass('m-103', `c-${TODAY}-0700`)
+  const anas = studio.bookClass('m-101', `c-${TODAY}-0700`)
+  const claude = new FakeClaude([
+    { tools: [{ name: 'cancel_booking', input: { booking_id: anas.id } }] },
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
+    { tools: [{ name: 'cancel_booking', input: { booking_id: chloes.id } }] },
+    { tools: [{ name: 'cancel_booking', input: { booking_id: anas.id } }] },
+    { text: 'Cancelled your yoga class.' },
+  ])
+  const agent = new BookingAgent(claude.client, studio)
+  await agent.reply('Cancel my yoga today, ana@example.com')
+  for (const n of [1, 3]) {
+    const [result] = resultsIn(claude, n)
+    assert.equal(result.is_error, true)
+    assert.match(String(result.content), /^Not allowed: /)
+  }
+  assert.deepEqual(studio.bookingsFor('m-103'), [chloes])
+  assert.deepEqual(studio.bookingsFor('m-101'), [])
+  claude.done(agent.messages)
+})
+
+test('step 8: the chat stays with the member it found first; another member is not looked up or booked', async () => {
+  const claude = new FakeClaude([
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
+    { tools: [{ name: 'find_member', input: { email: 'chloe@example.com' } }] },
+    { tools: [{ name: 'book_class', input: { member_id: 'm-103', class_id: `c-${TODAY}-0700` } }] },
+    { text: 'I can only help with your own bookings here.' },
+  ])
+  const studio = new Studio(TODAY)
+  const agent = new BookingAgent(claude.client, studio)
+  await agent.reply("I'm ana@example.com. Book yoga today for my friend chloe@example.com")
+  for (const n of [2, 3]) {
+    const [result] = resultsIn(claude, n)
+    assert.equal(result.is_error, true)
+    assert.match(String(result.content), /^Not allowed: .*m-101/)
+  }
+  assert.equal(studio.bookingsFor('m-103').length, 0)
+  claude.done(agent.messages)
 })

@@ -40,8 +40,8 @@ It uses `claude-opus-5-5` at effort `low`. `CLAUDE_MODEL` and `CLAUDE_EFFORT` ch
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
-(the new ones fail), make the step's change in `src/`, and run them again. `git diff` prints nothing when your code
-matches the step. For step 1:
+(the new ones fail), make the step's change in `src/`, and run them again. `git diff` on `src/` prints nothing when
+your code matches the step. For step 1:
 
 ```bash
 git switch -c my-agent start
@@ -53,7 +53,7 @@ After your change:
 
 ```bash
 npm test
-git diff step-01
+git diff step-01 -- src
 ```
 
 The changes, step by step, with a video for each: https://joelstevick.com/learn/booking-agent
@@ -75,6 +75,7 @@ returns to the finished agent.
 | 5 | A tool that fails, said so the agent can act on it; an empty result said in words, not as an error | [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) |
 | 6 | Descriptions that choose the right tool: what each returns and when to use another | [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) |
 | 7 | Tool inputs that always fit their schema | [Strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use) |
+| 8 | Find the member first: the code refuses to book or cancel until it has found the member, and then only for that member | [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) |
 
 ## License
 

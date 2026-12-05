@@ -90,6 +90,14 @@ export const tools: Anthropic.Tool[] = [
   },
 ]
 
+/** What the code knows about one chat: the member find_member matched first. The chat stays with that member. */
+export interface Chat {
+  memberId?: string
+}
+
+/** A tool call the agent's own rules refuse, whatever Claude asks: acting for a member other than the chat's own. */
+export class NotAllowedError extends Error {}
+
 /** What a tool sends back to Claude: what it found, or why it failed, marked as an error. */
 export interface ToolOutcome {
   content: string
@@ -100,11 +108,12 @@ export interface ToolOutcome {
  * Runs the tool Claude asked for. A failure is marked is_error and says what kind it is, so Claude can act on it:
  * try again when the back office didn't answer, explain when the studio refused. Finding nothing is not a failure.
  */
-export async function runTool(studio: Studio, name: string, input: unknown): Promise<ToolOutcome> {
+export async function runTool(studio: Studio, chat: Chat, name: string, input: unknown): Promise<ToolOutcome> {
   const args = input as Record<string, string>
   try {
-    return { content: describe(name, args, await run(studio, name, args)) }
+    return { content: describe(name, args, await run(studio, chat, name, args)) }
   } catch (error) {
+    if (error instanceof NotAllowedError) return { is_error: true, content: `Not allowed: ${error.message}` }
     if (error instanceof StudioUnavailableError) {
       return { is_error: true, content: `Temporary failure: ${error.message} Trying again in a moment may work.` }
     }
@@ -124,18 +133,36 @@ function describe(name: string, input: Record<string, string>, result: unknown) 
   return typeof result === 'string' ? result : JSON.stringify(result)
 }
 
-async function run(studio: Studio, name: string, input: Record<string, string>) {
+/** The member this chat has matched. Booking and cancelling are refused in code until find_member has found one. */
+function matchedMember(chat: Chat) {
+  if (!chat.memberId) throw new NotAllowedError("No member has been found in this chat yet. Use find_member with the member's email first.")
+  return chat.memberId
+}
+
+async function run(studio: Studio, chat: Chat, name: string, input: Record<string, string>) {
   switch (name) {
     case 'search_classes':
       return studio.searchClasses(input.date, input.class_type as ClassType | 'any')
     case 'find_member': {
       const member = studio.findMember(input.email)
+      if (member && chat.memberId && member.id !== chat.memberId) {
+        throw new NotAllowedError(`This chat is with ${chat.memberId}. Another member can't be looked up in it.`)
+      }
+      if (member) chat.memberId = member.id
       return member ? { member, bookings: studio.bookingsFor(member.id) } : null
     }
-    case 'book_class':
-      return studio.bookClass(input.member_id, input.class_id)
-    case 'cancel_booking':
+    case 'book_class': {
+      const memberId = matchedMember(chat)
+      if (input.member_id !== memberId) throw new NotAllowedError(`Only the member found in this chat, ${memberId}, can be booked.`)
+      return studio.bookClass(memberId, input.class_id)
+    }
+    case 'cancel_booking': {
+      const memberId = matchedMember(chat)
+      if (!studio.bookingsFor(memberId).some((b) => b.id === input.booking_id)) {
+        throw new NotAllowedError(`${input.booking_id} is not one of the bookings of ${memberId}, the member found in this chat.`)
+      }
       return studio.cancelBooking(input.booking_id)
+    }
     case 'hand_off':
       studio.handOff(input.reason)
       return 'The front desk will take over this chat.'
