@@ -77,6 +77,7 @@ returns to the finished agent.
 | 7 | Tool inputs that always fit their schema | [Strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use) |
 | 8 | Find the member first: the code refuses to book or cancel until it has found the member, and then only for that member | [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) |
 | 9 | Late cancellations go to a person: a class less than 24 hours away is refused in code and handed to the front desk | [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) |
+| 10 | Send Claude only what it needs: a class goes back from a search cut to the fields a booking uses | [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools), [Context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows) |
 
 ## License
 

@@ -297,3 +297,19 @@ test('step 9: a cancellation less than 24 hours before the class is refused in c
   assert.equal(evening.findMember('ana@example.com')!.credits, 4)
   again.done(second.messages)
 })
+
+test('step 10: a class goes back to Claude cut to the fields a booking uses', async () => {
+  const claude = new FakeClaude([
+    { tools: [{ name: 'search_classes', input: { date: TODAY, class_type: 'yoga' } }] },
+    { text: 'Yoga is at 07:00 with Maya Lind.' },
+  ])
+  const agent = new BookingAgent(claude.client, new Studio(TODAY))
+  await agent.reply('Any yoga today?')
+  const [result] = resultsIn(claude, 1)
+  assert.deepEqual(
+    JSON.parse(String(result.content)),
+    [{ id: `c-${TODAY}-0700`, type: 'yoga', time: '07:00', instructor: 'Maya Lind', booked: 3, capacity: 16 }],
+    'The whole class record went back to Claude, room, level, equipment and notes included.',
+  )
+  claude.done(agent.messages)
+})
