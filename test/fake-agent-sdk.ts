@@ -3,7 +3,8 @@
 // what Claude Code does with an MCP server inside the program: it connects to the server the agent passes in
 // options.mcpServers, lists its tools and calls them over MCP, then yields a result message like the SDK's.
 // A call to a tool the options don't allow fails the test, as Claude Code would not run it without asking. From step
-// 16, it also runs the agent's PreToolUse and PostToolUse hooks around each call, as Claude Code does.
+// 16, it also runs the agent's PreToolUse and PostToolUse hooks around each call, as Claude Code does. From step 17, it
+// yields each round as the SDK does too: an assistant message with the tool calls, then a user message with the results.
 import assert from 'node:assert/strict'
 
 export interface FakeReply {
@@ -117,8 +118,12 @@ export class FakeAgentSdk {
       await pipe.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake-agent-sdk', version: '1' } })
       call.tools = (await pipe.request('tools/list', {})).tools.map((t: { name: string }) => t.name)
     }
+    let ids = 0
     for (const round of reply.rounds ?? []) {
       assert.ok(config, 'Claude asked for a tool, and the agent gave the SDK no MCP server inside the program.')
+      const uses = round.map(({ name, input }) => ({ type: 'tool_use', id: `toolu_${++ids}`, name: `mcp__${server}__${name}`, input }))
+      yield { type: 'assistant', message: { role: 'assistant', content: uses }, parent_tool_use_id: null }
+      const first = call.results.length
       for (const { name, input } of round) {
         const full = `mcp__${server}__${name}`
         assert.ok(options.allowedTools?.includes(full), `${full} is not in allowedTools, so it would not run without asking.`)
@@ -144,6 +149,8 @@ export class FakeAgentSdk {
         }
         call.results.push(entry)
       }
+      const content = call.results.slice(first).map((r, i) => ({ type: 'tool_result', tool_use_id: uses[i].id, content: r.text, is_error: r.isError }))
+      yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }
     }
     if (config) await config.instance.close()
     const session = options.resume ?? `session-${++sessions}`
@@ -155,6 +162,7 @@ export class FakeAgentSdk {
       result: reply.text ?? '',
       stop_reason: 'end_turn',
       session_id: session,
+      total_cost_usd: 0.01 * this.calls.length,
       usage: { input_tokens: 10, cache_creation_input_tokens: 20, cache_read_input_tokens: 30, output_tokens: 40 },
     }
   }

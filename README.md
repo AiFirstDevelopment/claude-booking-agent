@@ -79,6 +79,37 @@ its own would cancel a class an hour away, so `src/tools.ts` exports neither it 
 gives the agent both together. Who may be booked or cancelled (step 8) stays in the tools for both: it is what a tool
 does, not a rule around it.
 
+## The live eval
+
+From step 17, `npm run eval` runs ten fixed member conversations through the agent `npm start` uses, on your API key,
+and scores each one in code from what is in the studio's records at the end: every member's bookings and credits, and
+the chats handed to the front desk. No model judges a chat, and what Claude said is not scored. Each case names the
+rule it checks (`CASES` in `src/eval.ts`): the member found by email first, no booking for another member, a late
+cancellation handed to a person, a cancellation that gives the credit back, no made-up or full class booked, no
+booking without a credit, credits right after each booking, and a refund handed to a person. Every case starts on a
+fresh studio whose clock reads Monday 7 December 2026, 09:00, so a run never depends on your computer's clock.
+
+```bash
+npm run eval
+```
+
+One run of the ten cases cost about $0.12 on `claude-opus-5-5` at effort `low`. `--repeat` runs each case more than
+once, and `--case` runs one:
+
+```bash
+npm run eval -- --repeat 3
+```
+
+```bash
+npm run eval -- --case late-cancel
+```
+
+Each run writes two files to `evals/`, named for its time, model and effort: a Markdown table (each case's rule, how
+many of its runs passed, its tool calls, how many were refused, its hand-offs, and why any run failed) and a JSON file
+with every reply and tool call. The cost is Claude Code's own estimate (`total_cost_usd`), not a bill. The run in
+`evals/2026-12-05T1157-claude-opus-5-5-low.md` passed 30 chats out of 30: 79 tool calls, 6 refused (3 lookups of
+another member, 3 late cancellations), 6 hand-offs, $0.36.
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -126,6 +157,7 @@ returns to the finished agent.
 | 14 | The Claude Agent SDK runs the loop: the five tools as an MCP server inside the program, the member's chat resumed from the SDK's session | [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview), [Custom tools](https://code.claude.com/docs/en/agent-sdk/custom-tools), [Sessions](https://code.claude.com/docs/en/agent-sdk/sessions) |
 | 15 | An agent that isn't a coding agent: no built-in tools, none of your own Claude Code setup, only the studio's tools | [Claude Code features in the SDK](https://code.claude.com/docs/en/agent-sdk/claude-code-features), [Permissions](https://code.claude.com/docs/en/agent-sdk/permissions), [Modifying system prompts](https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts) |
 | 16 | Hooks: a late cancellation denied by a `PreToolUse` hook before the tool runs, a search trimmed by a `PostToolUse` hook, and the member's facts sent with the results as `additionalContext` | [Hooks in the SDK](https://code.claude.com/docs/en/agent-sdk/hooks), [Hooks reference](https://code.claude.com/docs/en/hooks), [Permissions](https://code.claude.com/docs/en/agent-sdk/permissions) |
+| 17 | The live eval: ten member conversations through the SDK agent, each scored in code from the studio's bookings, credits and hand-offs, the results committed in `evals/` | [Define success criteria and build evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests), [Track cost and usage](https://code.claude.com/docs/en/agent-sdk/cost-tracking) |
 
 ## License
 

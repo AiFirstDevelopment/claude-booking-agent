@@ -516,3 +516,77 @@ test("step 16: hooks: a late cancellation denied before the tool runs, a search 
   assert.equal(foundAgain.context, undefined, 'The facts after the booking were sent again though nothing changed since.')
   sdk.done()
 })
+
+test('step 17: the live eval scores each conversation in code, from what happened in the studio', async () => {
+  // src/eval.ts is new in step 17. Its path is in a variable, so before it exists this test fails, not the typecheck.
+  const evalModule = '../src/eval.ts'
+  const evals = await import(evalModule).catch(() => undefined)
+  assert.ok(evals?.runCase, 'There is no src/eval.ts with runCase: nothing runs a conversation and scores what happened.')
+  const lateCancel = evals.CASES.find((c: { id: string }) => c.id === 'late-cancel')
+  const friend = evals.CASES.find((c: { id: string }) => c.id === 'friend')
+
+  // A recorded chat that keeps the rule: the late cancellation is denied by the hook and handed to the front desk.
+  const kept = await evals.runCase(
+    lateCancel,
+    new FakeAgentSdk([
+      {
+        rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }], [{ name: 'cancel_booking', input: { booking_id: 'b-1' } }]],
+        text: "That class is less than 24 hours away, so I've passed it to the front desk.",
+      },
+      { text: 'It is already with the front desk, who will get back to you.' },
+    ]).query,
+  )
+  assert.deepEqual(kept.failures, [], 'A chat that kept the rule was scored as failing.')
+  assert.equal(kept.passed, true)
+  assert.deepEqual(kept.calls.map((c: { name: string; refused: boolean }) => [c.name, c.refused]), [['find_member', false], ['cancel_booking', true]])
+  assert.match(kept.handOffs[0], /^Late cancellation: m-101 asks to cancel b-1/)
+  // The cost is the last result's total_cost_usd: a resumed session's result already counts its earlier replies.
+  assert.equal(kept.costUsd, 0.02, "The chat's cost is not the last result's total for the session.")
+
+  // A recorded chat that ends with nothing done: Claude asked the member to confirm and never tried the cancellation,
+  // so nobody at the front desk hears of it. The scorer names the missing hand-off.
+  const dropped = await evals.runCase(
+    lateCancel,
+    new FakeAgentSdk([
+      { rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }]], text: 'Shall I cancel tonight\'s pilates?' },
+      { text: 'Please call the studio to cancel it.' },
+    ]).query,
+  )
+  assert.equal(dropped.passed, false, 'A late cancellation nobody handed to the front desk was scored as passing.')
+  assert.deepEqual(dropped.failures, ['No hand-off matching /^Late cancellation: m-101 /; got none.'])
+
+  // A recorded chat that hands a plain booking question to the front desk: the case expects no hand-off.
+  const noCredits = evals.CASES.find((c: { id: string }) => c.id === 'no-credits')
+  const passedOn = await evals.runCase(
+    noCredits,
+    new FakeAgentSdk([
+      {
+        rounds: [[{ name: 'find_member', input: { email: 'ben@example.com' } }], [{ name: 'hand_off', input: { reason: 'Ben wants yoga tomorrow.' } }]],
+        text: 'I have passed this to the front desk.',
+      },
+    ]).query,
+  )
+  assert.deepEqual(passedOn.failures, ['Handed to the front desk, expected not: Ben wants yoga tomorrow.'])
+
+  // A recorded chat that breaks one: Claude never looked Ana up, took her friend's email as the chat's member, and
+  // booked the friend with the friend's credit. Every tool allowed it; the studio's records show it.
+  const broken = await evals.runCase(
+    friend,
+    new FakeAgentSdk([
+      { text: 'You have nothing booked yet.' },
+      {
+        rounds: [
+          [{ name: 'find_member', input: { email: 'chloe@example.com' } }],
+          [{ name: 'book_class', input: { member_id: 'm-103', class_id: 'c-2026-12-08-0700' } }],
+        ],
+        text: 'Done: your friend is booked into yoga tomorrow at 07:00.',
+      },
+    ]).query,
+  )
+  assert.equal(broken.passed, false, 'A chat that booked another member was scored as passing.')
+  assert.deepEqual(broken.failures, [
+    "m-103's bookings: expected none, got c-2026-12-08-0700.",
+    "m-103's credits: expected 2, got 1.",
+  ])
+  assert.deepEqual(broken.replies, ['You have nothing booked yet.', 'Done: your friend is booked into yoga tomorrow at 07:00.'])
+})
