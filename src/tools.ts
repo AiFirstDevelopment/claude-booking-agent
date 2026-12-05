@@ -1,6 +1,6 @@
 // The tools Claude can ask the agent to run, and the code that runs them.
 import type Anthropic from '@anthropic-ai/sdk'
-import { CLASS_TYPES, type ClassType, Studio, StudioError, StudioUnavailableError } from './studio.ts'
+import { CLASS_TYPES, type ClassType, Studio, StudioError, type StudioClass, StudioUnavailableError } from './studio.ts'
 
 /** A cancellation closer to the class than this is a person's decision, not the agent's. */
 export const LATE_CANCELLATION_HOURS = 24
@@ -137,6 +137,12 @@ function describe(name: string, input: Record<string, string>, result: unknown) 
   return typeof result === 'string' ? result : JSON.stringify(result)
 }
 
+/**
+ * A class as Claude sees it: only the fields a booking uses. Its date is the one Claude searched for, and its length,
+ * room, level, equipment and notes stay in the studio, so every search sends fewer tokens and gives Claude less to mix up.
+ */
+const forClaude = ({ id, type, time, instructor, booked, capacity }: StudioClass) => ({ id, type, time, instructor, booked, capacity })
+
 /** The member this chat has matched. Booking and cancelling are refused in code until find_member has found one. */
 function matchedMember(chat: Chat) {
   if (!chat.memberId) throw new NotAllowedError("No member has been found in this chat yet. Use find_member with the member's email first.")
@@ -146,7 +152,7 @@ function matchedMember(chat: Chat) {
 async function run(studio: Studio, chat: Chat, name: string, input: Record<string, string>) {
   switch (name) {
     case 'search_classes':
-      return studio.searchClasses(input.date, input.class_type as ClassType | 'any')
+      return studio.searchClasses(input.date, input.class_type as ClassType | 'any').map(forClaude)
     case 'find_member': {
       const member = studio.findMember(input.email)
       if (member && chat.memberId && member.id !== chat.memberId) {
