@@ -1,5 +1,7 @@
 // The tools Claude can ask the agent to run, and the code that runs them.
 import type Anthropic from '@anthropic-ai/sdk'
+import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
+import { z } from 'zod'
 import { CLASS_TYPES, type ClassType, Studio, StudioError, type StudioClass, StudioUnavailableError } from './studio.ts'
 
 /** A cancellation closer to the class than this is a person's decision, not the agent's. */
@@ -204,4 +206,34 @@ async function run(studio: Studio, chat: Chat, name: string, input: Record<strin
     default:
       throw new Error(`There is no tool called ${name}.`)
   }
+}
+
+/** Each tool's inputs for the Claude Agent SDK, which takes them as Zod fields: the same fields as the schemas above. */
+const fields = {
+  search_classes: { date: z.iso.date(), class_type: z.enum([...CLASS_TYPES, 'any']) },
+  find_member: { email: z.email() },
+  book_class: { member_id: z.string(), class_id: z.string() },
+  cancel_booking: { booking_id: z.string() },
+  hand_off: { reason: z.string() },
+}
+
+/**
+ * The same five tools as an MCP server inside the program, for the Claude Agent SDK: each with its name, description
+ * and field descriptions from above, each call run by runTool with this chat's rules. The SDK names them
+ * mcp__studio__search_classes and so on.
+ */
+export function studioServer(studio: Studio, chat: Chat) {
+  return createSdkMcpServer({
+    name: 'studio',
+    // Five tools: Claude sees all of them from the start, rather than searching for them first.
+    alwaysLoad: true,
+    tools: tools.map(({ name, description, input_schema }) => {
+      const about = input_schema.properties as Record<string, { description: string }>
+      const shape = Object.entries(fields[name as keyof typeof fields]).map(([key, type]) => [key, type.describe(about[key].description)])
+      return tool(name, description!, Object.fromEntries(shape), async (input) => {
+        const { content, is_error } = await runTool(studio, chat, name, input)
+        return { content: [{ type: 'text', text: content }], isError: is_error }
+      })
+    }),
+  })
 }

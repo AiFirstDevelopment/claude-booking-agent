@@ -18,7 +18,8 @@ npm test
 ```
 
 `npm test` never calls Claude: a scripted stand-in for the Messages API (`test/fake-claude.ts`) answers instead, and
-checks every request the agent sends.
+checks every request the agent sends. From step 14, a stand-in for the Claude Agent SDK (`test/fake-agent-sdk.ts`)
+calls the agent's tools over MCP the way Claude Code would.
 
 To chat with the agent, it needs your Anthropic API key, created in the
 [Claude Console](https://console.anthropic.com/settings/keys) under API keys. This asks for it without showing it, and
@@ -38,6 +39,22 @@ It uses `claude-opus-5-5` at effort `low`. `CLAUDE_MODEL` and `CLAUDE_EFFORT` ch
 `CLAUDE_MODEL=claude-haiku-5-5 npm start` for the cheapest runs.
 From step 11 on, the agent adds system messages part-way through the chat, which Anthropic's docs say
 `claude-sonnet-5` does not support: use another model.
+
+From step 14 on, `npm start` runs the agent on the
+[Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) (`@anthropic-ai/claude-agent-sdk`, with
+`zod` for the tools' inputs; `npm ci` installs both, and the SDK brings its own copy of Claude Code). It still runs on
+your `ANTHROPIC_API_KEY`, and stops if none is set: without one, Claude Code would use your own Claude Code sign-in
+instead, and Anthropic's docs ask agents built on the SDK to use an API key.
+
+Until step 15, that copy of Claude Code also loads your own Claude Code setup, as `claude` does: your settings and
+permission rules, your `CLAUDE.md`, your MCP servers and hooks, and its built-in tools such as `Bash`, which Claude
+sees and cannot run unless your own settings allow them (your permission rules or your default mode). So a chat sends
+more tokens, and a hook of yours may run. Step 15 turns that off. Each chat is saved as a Claude Code session under
+`~/.claude/projects`, which is how the next reply resumes it.
+
+The SDK agent does not add step 11's facts about the member: the SDK, not this code, builds each request now. Claude
+Code compacts a long chat and caches the prompt on its own. The hand-written loop of steps 1 to 13 stays in
+`src/agent.ts`, with its tests.
 
 ## Follow a step
 
@@ -83,6 +100,7 @@ returns to the finished agent.
 | 11 | Facts that must not drift: the member found, their credits and bookings added as a system message part-way through, never a rewrite of the system prompt | [Mid-conversation system messages](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages) |
 | 12 | Very long chats: past 50,000 input tokens the API summarizes the chat on the server and goes on from the summary; the member's facts added again after it | [Compaction at a token threshold](https://platform.claude.com/docs/en/build-with-claude/compaction-threshold), [Compaction on demand](https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand) |
 | 13 | Pay less for the same prompt: the tools and system prompt cached with a breakpoint at the system prompt's end, the conversation cached as it grows, and each request's cache writes and reads added up from `usage` | [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) |
+| 14 | The Claude Agent SDK runs the loop: the five tools as an MCP server inside the program, the member's chat resumed from the SDK's session | [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview), [Custom tools](https://code.claude.com/docs/en/agent-sdk/custom-tools), [Sessions](https://code.claude.com/docs/en/agent-sdk/sessions) |
 
 ## License
 
