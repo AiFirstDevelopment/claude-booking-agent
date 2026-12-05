@@ -221,8 +221,8 @@ test('step 8: nothing is booked until the chat has found the member, and then on
 
 test('step 8: only a booking of the member the chat has found can be cancelled', async () => {
   const studio = new Studio(TODAY)
-  const chloes = studio.bookClass('m-103', `c-${TODAY}-0700`)
-  const anas = studio.bookClass('m-101', `c-${TODAY}-0700`)
+  const chloes = studio.bookClass('m-103', 'c-2026-12-09-0700')
+  const anas = studio.bookClass('m-101', 'c-2026-12-09-0700')
   const claude = new FakeClaude([
     { tools: [{ name: 'cancel_booking', input: { booking_id: anas.id } }] },
     { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
@@ -259,4 +259,41 @@ test('step 8: the chat stays with the member it found first; another member is n
   }
   assert.equal(studio.bookingsFor('m-103').length, 0)
   claude.done(agent.messages)
+})
+
+test('step 9: a cancellation less than 24 hours before the class is refused in code and handed to the front desk', async () => {
+  const studio = new Studio(TODAY) // a date alone: the studio's clock reads 00:00
+  const late = studio.bookClass('m-101', `c-${TODAY}-1800`) // 18 hours away
+  const claude = new FakeClaude([
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
+    { tools: [{ name: 'cancel_booking', input: { booking_id: late.id } }] },
+    { text: 'The front desk will get back to you about pilates tonight.' },
+  ])
+  const agent = new BookingAgent(claude.client, studio)
+  await agent.reply('Cancel my pilates tonight, ana@example.com')
+  const [refused] = resultsIn(claude, 2)
+  assert.equal(refused.is_error, true, 'a class 18 hours away was cancelled')
+  assert.match(String(refused.content), /^Not allowed: .*less than 24 hours.*front desk/)
+  assert.deepEqual(studio.bookingsFor('m-101'), [late])
+  assert.equal(studio.handOffs.length, 1)
+  assert.match(studio.handOffs[0], /^Late cancellation: m-101 .*c-2026-12-07-1800/)
+  claude.done(agent.messages)
+
+  // On the studio's own clock, set to 18:00: 13 hours away is refused, exactly 24 hours away is still in time.
+  const evening = new Studio(`${TODAY}T18:00`)
+  const morning = evening.bookClass('m-101', 'c-2026-12-08-0700') // 13 hours away
+  const onTime = evening.bookClass('m-101', 'c-2026-12-08-1800') // 24 hours away
+  const again = new FakeClaude([
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
+    { tools: [{ name: 'cancel_booking', input: { booking_id: morning.id } }] },
+    { tools: [{ name: 'cancel_booking', input: { booking_id: onTime.id } }] },
+    { text: 'Cancelled your pilates. The front desk will get back to you about tomorrow morning.' },
+  ])
+  const second = new BookingAgent(again.client, evening)
+  await second.reply('Cancel both my classes tomorrow, ana@example.com')
+  assert.equal(resultsIn(again, 2)[0].is_error, true)
+  assert.equal(resultsIn(again, 3)[0].is_error, undefined)
+  assert.deepEqual(evening.bookingsFor('m-101'), [morning])
+  assert.equal(evening.findMember('ana@example.com')!.credits, 4)
+  again.done(second.messages)
 })

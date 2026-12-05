@@ -45,6 +45,9 @@ const SCHEDULE: { time: string; type: ClassType; instructor: string; room: strin
   { time: '19:00', type: 'strength', instructor: 'Sam Cole', room: 'Studio A', level: 'intermediate', equipment: 'kettlebells' },
 ]
 
+/** The computer's own time now, as YYYY-MM-DDTHH:MM. */
+const localNow = (d = new Date()) => `${d.toLocaleDateString('en-CA')}T${d.toTimeString().slice(0, 5)}`
+
 const addDays = (date: string, days: number) => {
   const d = new Date(`${date}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() + days)
@@ -53,6 +56,8 @@ const addDays = (date: string, days: number) => {
 
 export class Studio {
   readonly today: string
+  /** The time now, as HH:MM, studio time. */
+  readonly time: string
   /** Set to false to make every request fail as if the back office were down. */
   available = true
   private members: Member[]
@@ -62,9 +67,12 @@ export class Studio {
   /** Chats handed to the front desk, each with the reason. */
   readonly handOffs: string[] = []
 
-  // Today in the computer's own time zone, as YYYY-MM-DD.
-  constructor(today = new Date().toLocaleDateString('en-CA')) {
+  // Now as YYYY-MM-DDTHH:MM, the computer's time unless given. A date alone means the start of that day, so a test
+  // sets the studio's clock and never depends on the computer's.
+  constructor(now = localNow()) {
+    const [today, time = '00:00'] = now.split('T')
     this.today = today
+    this.time = time
     this.members = [
       { id: 'm-101', name: 'Ana Ruiz', email: 'ana@example.com', credits: 5 },
       { id: 'm-102', name: 'Ben Okafor', email: 'ben@example.com', credits: 0 },
@@ -134,6 +142,14 @@ export class Studio {
     member.credits += 1
     cls.booked -= 1
     return booking
+  }
+
+  /** How many hours from now until the class starts; less than zero once it has started. */
+  hoursUntil(classId: string): number {
+    this.check()
+    const cls = this.classes.find((c) => c.id === classId)
+    if (!cls) throw new StudioError(`No class has the id ${classId}.`)
+    return (Date.parse(`${cls.date}T${cls.time}Z`) - Date.parse(`${this.today}T${this.time}Z`)) / 3_600_000
   }
 
   bookingsFor(memberId: string): Booking[] {
