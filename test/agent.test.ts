@@ -337,3 +337,34 @@ test('step 11: the member found, and each change to them, is added as a system m
   assert.ok(claude.requests.every((r) => r.system === claude.requests[0].system), 'The top-level system prompt changed.')
   claude.done(agent.messages)
 })
+
+test("step 12: a long chat is compacted on the server, and the member's facts are added again after the summary", async () => {
+  const claude = new FakeClaude([
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
+    { compaction: 'Ana Ruiz (m-101) asked for yoga today.', tools: [{ name: 'search_classes', input: { date: TODAY, class_type: 'yoga' } }] },
+    { text: 'Yoga is at 07:00 with Maya Lind.' },
+    { compaction: 'Ana Ruiz (m-101) asked for yoga today; it is at 07:00.', text: "You're welcome!" },
+    { text: 'You have 5 class credits.' },
+  ])
+  const agent = new BookingAgent(claude.client, new Studio(TODAY))
+  await agent.reply('Any yoga today for me? ana@example.com')
+  await agent.reply('Thanks!')
+  await agent.reply('How many credits do I have?')
+  for (const request of claude.requests) {
+    const edit = request.context_management?.edits?.[0] as Anthropic.Beta.BetaCompact20260112Edit | undefined
+    assert.equal(edit?.type, 'compact_20260112', 'The request does not ask the API to compact a long chat on the server.')
+    assert.deepEqual(edit.trigger, { type: 'input_tokens', value: 50000 }, 'Compaction does not start at 50,000 input tokens.')
+    assert.match(edit.instructions ?? '', /Do not call any tools/, 'The summary prompt does not tell Claude not to call a tool.')
+    assert.ok(request.betas?.includes('compact-2026-01-12'), 'The request does not send the compaction beta header.')
+  }
+  const facts = claude.requests[1].messages.at(-1)!
+  assert.equal(facts.role, 'system')
+  const after = claude.requests[2].messages.at(-1)!
+  assert.equal(after.role, 'system', "The member's facts were not added again after the compaction summarized them.")
+  assert.equal(after.content, facts.content)
+  assert.equal(claude.requests[3].messages.at(-1)!.role, 'user', "The member's facts were sent again with no compaction since.")
+  const next = claude.requests[4].messages.at(-1)!
+  assert.equal(next.role, 'system', "After a compaction that came with an answer, the facts did not go with the member's next message.")
+  assert.equal(next.content, facts.content)
+  claude.done(agent.messages)
+})

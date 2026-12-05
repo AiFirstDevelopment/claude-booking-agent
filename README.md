@@ -81,6 +81,7 @@ returns to the finished agent.
 | 9 | Late cancellations go to a person: a class less than 24 hours away is refused in code and handed to the front desk | [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) |
 | 10 | Send Claude only what it needs: a class goes back from a search cut to the fields a booking uses | [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools), [Context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows) |
 | 11 | Facts that must not drift: the member found, their credits and bookings added as a system message part-way through, never a rewrite of the system prompt | [Mid-conversation system messages](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages) |
+| 12 | Very long chats: past 50,000 input tokens the API summarizes the chat on the server and goes on from the summary; the member's facts added again after it | [Compaction at a token threshold](https://platform.claude.com/docs/en/build-with-claude/compaction-threshold), [Compaction on demand](https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand) |
 
 ## License
 

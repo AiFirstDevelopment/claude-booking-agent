@@ -13,19 +13,34 @@ export const MAX_TOKENS = 8000
 export const RETRY_MAX_TOKENS = 20000
 /** The most rounds of tool calls in one reply. A safety stop, not the normal way to finish. */
 export const MAX_TOOL_ROUNDS = 10
+/**
+ * When a request reaches this many input tokens, the API first summarizes the chat so far, on the server, and goes on
+ * from the summary: the lowest trigger it allows, since a booking chat needs little of its past.
+ */
+export const COMPACT_AT_TOKENS = 50000
+/** The summary's own prompt. With tools defined, Claude might call one instead of summarizing, so this says not to. */
+export const COMPACT_INSTRUCTIONS = [
+  'Summarize this booking chat so it can go on from the summary alone.',
+  "Keep the member's name, email and member id, the ids of the classes and bookings discussed, what was booked or",
+  'cancelled, anything handed to the front desk, and what the member asked for last.',
+  'Do not call any tools while writing this summary; respond with text only.',
+].join(' ')
 
 export const HANDED_OFF = "I've passed this chat to our front desk, and someone will get back to you shortly."
 
 /** The text Claude wrote in a response, its text blocks joined. */
-export const textOf = (response: Anthropic.Message) =>
+export const textOf = (response: Anthropic.Beta.BetaMessage) =>
   response.content
     .filter((block): block is Anthropic.TextBlock => block.type === 'text')
     .map((block) => block.text)
     .join('\n')
 
+/** A compaction block that holds a summary. One with no summary (content null) changes nothing, and the API ignores it. */
+const isSummary = (block: { type: string; content?: unknown }) => block.type === 'compaction' && block.content != null
+
 export class BookingAgent {
   /** The whole conversation, sent with every request. Earlier messages are never changed; an unfinished exchange may be dropped. */
-  readonly messages: Anthropic.MessageParam[] = []
+  readonly messages: Anthropic.Beta.BetaMessageParam[] = []
   /** The member this chat has found. The code, not Claude, decides who can be booked or cancelled. */
   readonly chat: Chat = {}
 
@@ -44,7 +59,19 @@ export class BookingAgent {
   }
 
   private send(maxTokens = MAX_TOKENS) {
-    return this.client.messages.create({
+    // Server-side compaction is a beta: the beta client sends its header. The response, with any compaction block in
+    // it, goes back into the conversation as usual, and the API ignores everything before the block from then on.
+    return this.client.beta.messages.create({
+      betas: ['compact-2026-01-12'],
+      context_management: {
+        edits: [
+          {
+            type: 'compact_20260112',
+            trigger: { type: 'input_tokens', value: COMPACT_AT_TOKENS },
+            instructions: COMPACT_INSTRUCTIONS,
+          },
+        ],
+      },
       model: MODEL,
       max_tokens: maxTokens,
       output_config: { effort: EFFORT },
@@ -68,6 +95,7 @@ export class BookingAgent {
 
   private async exchange(text: string, start: number): Promise<string> {
     this.messages.push({ role: 'user', content: text })
+    this.addFacts() // After a compaction that came with an answer, the facts go with the member's next message.
     for (let round = 1; ; round++) {
       let response = await this.send()
       if (response.stop_reason === 'max_tokens') {
@@ -112,6 +140,7 @@ export class BookingAgent {
    * Once a member is found, and each time a tool changes their credits or bookings, the studio's facts about them are
    * added after the tool results as a system message: Claude takes them as the operator's word, above anything said in
    * the chat. Added, never rewritten: the top-level system prompt and every earlier message stay exactly as they were.
+   * A compaction summarizes the system messages before it too, so after one the facts are added again.
    */
   private addFacts() {
     let facts: string | undefined
@@ -120,7 +149,8 @@ export class BookingAgent {
     } catch {
       return // The back office did not answer; the facts go with the next round instead.
     }
-    const last = this.messages.findLast((m) => m.role === 'system')
+    const compacted = this.messages.findLastIndex((m) => Array.isArray(m.content) && m.content.some(isSummary))
+    const last = this.messages.slice(compacted + 1).findLast((m) => m.role === 'system')
     if (facts && facts !== last?.content) this.messages.push({ role: 'system', content: facts })
   }
 
