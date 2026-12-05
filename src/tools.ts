@@ -2,6 +2,9 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { CLASS_TYPES, type ClassType, Studio, StudioError, StudioUnavailableError } from './studio.ts'
 
+/** A cancellation closer to the class than this is a person's decision, not the agent's. */
+export const LATE_CANCELLATION_HOURS = 24
+
 // strict: true makes every tool call Claude sends match its schema exactly: every required input there, nothing
 // extra, each value of the right type and format.
 export const tools: Anthropic.Tool[] = [
@@ -63,7 +66,8 @@ export const tools: Anthropic.Tool[] = [
     name: 'cancel_booking',
     description:
       "Cancels one booking and gives the member's class credit back. Take the booking id from find_member's " +
-      'bookings. Confirm with the member which class they mean before cancelling.',
+      'bookings. Confirm with the member which class they mean before cancelling. A class less than ' +
+      `${LATE_CANCELLATION_HOURS} hours away can't be cancelled here: the booking goes to the front desk instead.`,
     strict: true,
     input_schema: {
       type: 'object',
@@ -158,10 +162,20 @@ async function run(studio: Studio, chat: Chat, name: string, input: Record<strin
     }
     case 'cancel_booking': {
       const memberId = matchedMember(chat)
-      if (!studio.bookingsFor(memberId).some((b) => b.id === input.booking_id)) {
+      const booking = studio.bookingsFor(memberId).find((b) => b.id === input.booking_id)
+      if (!booking) {
         throw new NotAllowedError(`${input.booking_id} is not one of the bookings of ${memberId}, the member found in this chat.`)
       }
-      return studio.cancelBooking(input.booking_id)
+      // Too close to the class: the code refuses, whatever Claude asks, and hands the booking to a person.
+      const hours = studio.hoursUntil(booking.classId)
+      if (hours < LATE_CANCELLATION_HOURS) {
+        studio.handOff(`Late cancellation: ${memberId} asks to cancel ${booking.id}, ${booking.classId}, ${Math.floor(hours)} hours away.`)
+        throw new NotAllowedError(
+          `${booking.classId} is less than ${LATE_CANCELLATION_HOURS} hours away, so ${booking.id} can't be cancelled here. ` +
+            'It has been passed to the front desk, who will decide and get back to the member.',
+        )
+      }
+      return studio.cancelBooking(booking.id)
     }
     case 'hand_off':
       studio.handOff(input.reason)
