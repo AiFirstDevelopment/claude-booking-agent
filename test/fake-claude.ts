@@ -30,6 +30,8 @@ export interface FakeTurn {
   compaction?: string
   /** Starts the response with a thinking block, which must come back unchanged. */
   thinking?: boolean
+  /** The response's usage, in place of the default 10 input and 10 output tokens. */
+  usage?: Partial<Anthropic.Beta.BetaUsage>
   /** The request fails with this error instead, as when the API is down or the key is wrong. */
   error?: string
 }
@@ -51,7 +53,7 @@ export function message(turn: FakeTurn): Message {
     stop_reason: turn.stop ?? (turn.tools?.length ? 'tool_use' : 'end_turn'),
     stop_sequence: null,
     stop_details: null,
-    usage: { input_tokens: 10, output_tokens: 10 },
+    usage: { input_tokens: 10, output_tokens: 10, ...turn.usage },
   } as unknown as Message
 }
 
