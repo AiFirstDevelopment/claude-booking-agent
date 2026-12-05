@@ -19,7 +19,7 @@ npm test
 
 `npm test` never calls Claude: a scripted stand-in for the Messages API (`test/fake-claude.ts`) answers instead, and
 checks every request the agent sends. From step 14, a stand-in for the Claude Agent SDK (`test/fake-agent-sdk.ts`)
-calls the agent's tools over MCP the way Claude Code would.
+calls the agent's tools over MCP the way Claude Code would, and from step 16 runs its hooks around each call.
 
 To chat with the agent, it needs your Anthropic API key, created in the
 [Claude Console](https://console.anthropic.com/settings/keys) under API keys. This asks for it without showing it, and
@@ -59,9 +59,25 @@ Claude Code still reads its global config (`~/.claude.json`) and any managed set
 Claude the working folder and operating system it runs on. Each chat is still saved as a Claude Code
 session under `~/.claude/projects`, which is how the next reply resumes it.
 
-The SDK agent does not add step 11's facts about the member: the SDK, not this code, builds each request now. Claude
-Code compacts a long chat and caches the prompt on its own. The hand-written loop of steps 1 to 13 stays in
-`src/agent.ts`, with its tests.
+Until step 16, the SDK agent does not add step 11's facts about the member: the SDK, not this code, builds each
+request now. Claude Code compacts a long chat and caches the prompt on its own. The hand-written loop of steps 1 to 13
+stays in `src/agent.ts`, with its tests.
+
+From step 16 on, the SDK agent's rules sit in hooks, which Claude Code runs around each call to the studio's tools
+(`studioHooks` in `src/tools.ts`). A `PreToolUse` hook on `cancel_booking` denies a late cancellation (step 9), so the
+tool never runs, and Claude reads the hook's reason as the call's result (Claude Code puts
+`PreToolUse:mcp__studio__cancel_booking hook error:` before it, as for any hook that blocks a call); the hook is
+registered with `onFailure: 'block'`, so a hook that fails blocks the cancellation rather than letting it through. A
+`PostToolUse` hook on `search_classes` rewrites the classes to the fields a booking uses (step 10) with
+`updatedToolOutput` before Claude sees them. Another, on every studio tool, sends the member's facts (step 11) as
+`additionalContext` with the result, once the member is found and after each change to their credits or bookings; Claude
+Code adds it to the chat next to the result, where it stays in the session.
+Each rule is still one function (`lateCancellation`, `forClaude`, `memberFacts`), applied once for each agent: the
+hand-written agent applies them in `runTool`, as before; for the SDK agent, the studio's MCP server leaves those two
+rules to the hooks (`runTool`'s `byHooks`), so a late cancellation is refused in one place, not twice. That server on
+its own would cancel a class an hour away, so `src/tools.ts` exports neither it nor the hooks alone: `studioOptions`
+gives the agent both together. Who may be booked or cancelled (step 8) stays in the tools for both: it is what a tool
+does, not a rule around it.
 
 ## Follow a step
 
@@ -109,6 +125,7 @@ returns to the finished agent.
 | 13 | Pay less for the same prompt: the tools and system prompt cached with a breakpoint at the system prompt's end, the conversation cached as it grows, and each request's cache writes and reads added up from `usage` | [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) |
 | 14 | The Claude Agent SDK runs the loop: the five tools as an MCP server inside the program, the member's chat resumed from the SDK's session | [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview), [Custom tools](https://code.claude.com/docs/en/agent-sdk/custom-tools), [Sessions](https://code.claude.com/docs/en/agent-sdk/sessions) |
 | 15 | An agent that isn't a coding agent: no built-in tools, none of your own Claude Code setup, only the studio's tools | [Claude Code features in the SDK](https://code.claude.com/docs/en/agent-sdk/claude-code-features), [Permissions](https://code.claude.com/docs/en/agent-sdk/permissions), [Modifying system prompts](https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts) |
+| 16 | Hooks: a late cancellation denied by a `PreToolUse` hook before the tool runs, a search trimmed by a `PostToolUse` hook, and the member's facts sent with the results as `additionalContext` | [Hooks in the SDK](https://code.claude.com/docs/en/agent-sdk/hooks), [Hooks reference](https://code.claude.com/docs/en/hooks), [Permissions](https://code.claude.com/docs/en/agent-sdk/permissions) |
 
 ## License
 

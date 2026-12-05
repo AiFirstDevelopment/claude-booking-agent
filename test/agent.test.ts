@@ -473,3 +473,46 @@ test("step 15: an agent that isn't a coding agent: no built-in tools, none of yo
   assert.deepEqual(sdk.calls[0].results.map((r) => r.isError), [false])
   sdk.done()
 })
+
+test("step 16: hooks: a late cancellation denied before the tool runs, a search trimmed after it, the member's facts sent with the results", async () => {
+  const studio = new Studio(TODAY) // a date alone: the studio's clock reads 00:00
+  const late = studio.bookClass('m-101', `c-${TODAY}-1800`) // 18 hours away
+  const sdk = new FakeAgentSdk([
+    {
+      rounds: [
+        [{ name: 'find_member', input: { email: 'ana@example.com' } }],
+        [{ name: 'search_classes', input: { date: TODAY, class_type: 'yoga' } }],
+        [{ name: 'cancel_booking', input: { booking_id: late.id } }],
+        [{ name: 'book_class', input: { member_id: 'm-101', class_id: `c-${TODAY}-0700` } }],
+        [{ name: 'find_member', input: { email: 'ana@example.com' } }],
+      ],
+      text: 'Booked yoga at 07:00. The front desk will get back to you about pilates tonight.',
+    },
+  ])
+  const { SdkBookingAgent } = agents as unknown as {
+    SdkBookingAgent: new (studio: Studio, query: FakeAgentSdk['query']) => { reply(text: string): Promise<string> }
+  }
+  const agent = new SdkBookingAgent(studio, sdk.query)
+  await agent.reply('Swap my pilates tonight for yoga this morning, ana@example.com')
+  const [found, searched, cancelled, booked, foundAgain] = sdk.calls[0].results
+
+  assert.equal(cancelled.denied, true, 'The late cancellation reached the tool: no PreToolUse hook denied it.')
+  assert.match(cancelled.text, /^PreToolUse:mcp__studio__cancel_booking hook error: Not allowed: .*less than 24 hours.*front desk/)
+  assert.deepEqual(studio.bookingsFor('m-101').map((b) => b.classId), [late.classId, `c-${TODAY}-0700`], 'A late booking was cancelled.')
+  assert.match(studio.handOffs[0], /^Late cancellation: m-101 .*c-2026-12-07-1800/)
+
+  assert.equal(searched.rewritten, true, 'The search went to Claude as the tool returned it: no PostToolUse hook rewrote it.')
+  assert.deepEqual(
+    JSON.parse(searched.text),
+    [{ id: `c-${TODAY}-0700`, type: 'yoga', time: '07:00', instructor: 'Maya Lind', booked: 3, capacity: 16 }],
+    'The whole class record went back to Claude, room, level, equipment and notes included.',
+  )
+  assert.ok(JSON.parse(searched.raw!)[0].room, 'The tool trimmed the search itself as well as the hook: the rule ran twice.')
+
+  assert.match(found.context ?? '', /Ana Ruiz, m-101, 4 class credits, bookings b-1/, "The member's facts did not go to Claude with find_member's result.")
+  assert.equal(searched.context, undefined, 'The same facts were sent again though nothing about the member changed.')
+  assert.equal(booked.isError, false)
+  assert.match(booked.context ?? '', /3 class credits, bookings b-1 .*, b-2 /, 'The booking did not send the changed facts.')
+  assert.equal(foundAgain.context, undefined, 'The facts after the booking were sent again though nothing changed since.')
+  sdk.done()
+})
