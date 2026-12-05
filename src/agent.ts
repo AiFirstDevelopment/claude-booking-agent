@@ -223,9 +223,19 @@ export class SdkBookingAgent {
         model: MODEL,
         effort: EFFORT,
         systemPrompt: systemPrompt(this.studio),
+        // Not a coding agent: none of Claude Code's built-in tools, none of your own Claude Code settings, CLAUDE.md,
+        // hooks or MCP servers; only the studio's MCP server.
+        tools: [],
+        settingSources: [],
+        // Claude Code reads its auto memory whatever the setting sources: turned off here.
+        settings: { autoMemoryEnabled: false },
+        strictMcpConfig: true,
+        // A title of its own, so Claude Code does not ask a second model to name the chat from the member's message.
+        title: 'Booking chat',
         mcpServers: { studio: studioServer(this.studio, this.chat) },
-        // The studio's five tools run without asking.
+        // The studio's five tools run without asking; any other call is refused, never asked about.
         allowedTools: tools.map((t) => `mcp__studio__${t.name}`),
+        permissionMode: 'dontAsk',
         maxTurns: MAX_TOOL_ROUNDS,
         resume: this.session,
       },

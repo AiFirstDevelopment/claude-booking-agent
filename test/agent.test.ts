@@ -454,3 +454,22 @@ test('step 14: the Claude Agent SDK runs the loop, with the five tools as an MCP
   assert.deepEqual(agent.usage, { input: 30, cacheWrite: 60, cacheRead: 90, output: 120 })
   sdk.done()
 })
+
+test("step 15: an agent that isn't a coding agent: no built-in tools, none of your Claude Code setup, only the studio's tools", async () => {
+  const sdk = new FakeAgentSdk([{ rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }]], text: 'Hi Ana.' }])
+  const { SdkBookingAgent } = agents as unknown as {
+    SdkBookingAgent: new (studio: Studio, query: FakeAgentSdk['query']) => { reply(text: string): Promise<string> }
+  }
+  const agent = new SdkBookingAgent(new Studio(TODAY), sdk.query)
+  assert.equal(await agent.reply("I'm ana@example.com"), 'Hi Ana.')
+  const { options } = sdk.calls[0]
+  assert.deepEqual(options.tools, [], "Claude Code's built-in tools, such as Bash and Read, are still loaded: tools is not [].")
+  assert.deepEqual(options.settingSources, [], 'Your own Claude Code settings, CLAUDE.md and hooks are still loaded: settingSources is not [].')
+  assert.equal(options.settings?.autoMemoryEnabled, false, "Claude Code's auto memory is still read: settings.autoMemoryEnabled is not false.")
+  assert.equal(options.strictMcpConfig, true, 'MCP servers from your own setup can still load: strictMcpConfig is not true.')
+  assert.deepEqual(Object.keys(options.mcpServers), ['studio'], "An MCP server other than the studio's is passed.")
+  assert.ok(typeof options.title === 'string' && options.title.trim(), 'Claude Code still asks a second model to title each chat: no title is passed.')
+  assert.equal(options.permissionMode, 'dontAsk', 'A call to a tool outside allowedTools can still be asked about: permissionMode is not dontAsk.')
+  assert.deepEqual(sdk.calls[0].results.map((r) => r.isError), [false])
+  sdk.done()
+})

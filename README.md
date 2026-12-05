@@ -49,8 +49,15 @@ instead, and Anthropic's docs ask agents built on the SDK to use an API key.
 Until step 15, that copy of Claude Code also loads your own Claude Code setup, as `claude` does: your settings and
 permission rules, your `CLAUDE.md`, your MCP servers and hooks, and its built-in tools such as `Bash`, which Claude
 sees and cannot run unless your own settings allow them (your permission rules or your default mode). So a chat sends
-more tokens, and a hook of yours may run. Step 15 turns that off. Each chat is saved as a Claude Code session under
-`~/.claude/projects`, which is how the next reply resumes it.
+more tokens, and a hook of yours may run.
+
+From step 15 on, it loads none of that: no built-in tools (`tools: []`), none of your settings, `CLAUDE.md`, hooks or
+skills (`settingSources: []`), no auto memory, no MCP server but the studio's (`strictMcpConfig`), and any call
+outside the five tools is refused rather than asked about (`permissionMode: 'dontAsk'`). The chat has a title of its
+own (`title`), so Claude Code no longer sends the member's first message to a second model to name the session.
+Claude Code still reads its global config (`~/.claude.json`) and any managed settings on the computer, and still tells
+Claude the working folder and operating system it runs on. Each chat is still saved as a Claude Code
+session under `~/.claude/projects`, which is how the next reply resumes it.
 
 The SDK agent does not add step 11's facts about the member: the SDK, not this code, builds each request now. Claude
 Code compacts a long chat and caches the prompt on its own. The hand-written loop of steps 1 to 13 stays in
@@ -101,6 +108,7 @@ returns to the finished agent.
 | 12 | Very long chats: past 50,000 input tokens the API summarizes the chat on the server and goes on from the summary; the member's facts added again after it | [Compaction at a token threshold](https://platform.claude.com/docs/en/build-with-claude/compaction-threshold), [Compaction on demand](https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand) |
 | 13 | Pay less for the same prompt: the tools and system prompt cached with a breakpoint at the system prompt's end, the conversation cached as it grows, and each request's cache writes and reads added up from `usage` | [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) |
 | 14 | The Claude Agent SDK runs the loop: the five tools as an MCP server inside the program, the member's chat resumed from the SDK's session | [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview), [Custom tools](https://code.claude.com/docs/en/agent-sdk/custom-tools), [Sessions](https://code.claude.com/docs/en/agent-sdk/sessions) |
+| 15 | An agent that isn't a coding agent: no built-in tools, none of your own Claude Code setup, only the studio's tools | [Claude Code features in the SDK](https://code.claude.com/docs/en/agent-sdk/claude-code-features), [Permissions](https://code.claude.com/docs/en/agent-sdk/permissions), [Modifying system prompts](https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts) |
 
 ## License
 
