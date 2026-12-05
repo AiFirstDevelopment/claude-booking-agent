@@ -8,9 +8,9 @@ import { FakeClaude } from './fake-claude.ts'
 
 const TODAY = '2026-12-07'
 
-/** The tool results the agent sent in request number `n`. */
+/** The tool results the agent sent in request number `n`: its last user message, before any system message. */
 const resultsIn = (claude: FakeClaude, n: number) =>
-  claude.requests[n].messages.at(-1)!.content as Anthropic.ToolResultBlockParam[]
+  claude.requests[n].messages.findLast((m) => m.role === 'user')!.content as Anthropic.ToolResultBlockParam[]
 
 test('a reply is sent with the model, effort and studio context', async () => {
   const claude = new FakeClaude([{ text: 'Hi! How can I help?', thinking: true }, { text: 'Sure.' }])
@@ -311,5 +311,29 @@ test('step 10: a class goes back to Claude cut to the fields a booking uses', as
     [{ id: `c-${TODAY}-0700`, type: 'yoga', time: '07:00', instructor: 'Maya Lind', booked: 3, capacity: 16 }],
     'The whole class record went back to Claude, room, level, equipment and notes included.',
   )
+  claude.done(agent.messages)
+})
+
+test('step 11: the member found, and each change to them, is added as a system message; nothing earlier is rewritten', async () => {
+  const claude = new FakeClaude([
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
+    { tools: [{ name: 'search_classes', input: { date: TODAY, class_type: 'yoga' } }] },
+    { tools: [{ name: 'book_class', input: { member_id: 'm-101', class_id: `c-${TODAY}-0700` } }] },
+    { tools: [{ name: 'search_classes', input: { date: TODAY, class_type: 'yoga' } }] },
+    { text: 'Booked: yoga at 07:00. You have 4 credits left.' },
+  ])
+  const agent = new BookingAgent(claude.client, new Studio(TODAY))
+  await agent.reply('Book me into yoga today, ana@example.com')
+  const lastOf = (n: number) => claude.requests[n].messages.at(-1)!
+  const found = lastOf(1)
+  assert.equal(found.role, 'system', 'The member found was not given to Claude as a system message.')
+  assert.match(String(found.content), /Ana Ruiz, m-101, 5 class credits, no bookings/)
+  assert.equal(lastOf(2).role, 'user', 'The same facts were sent again after a search that changed nothing.')
+  const booked = lastOf(3)
+  assert.equal(booked.role, 'system', 'The booking did not add new facts as a system message.')
+  assert.match(String(booked.content), new RegExp(`Ana Ruiz, m-101, 4 class credits, bookings b-1 \\(class c-${TODAY}-0700\\)`))
+  assert.equal(lastOf(4).role, 'user', 'The facts after the booking were sent again after a search that changed nothing.')
+  assert.deepEqual(claude.requests[3].messages.slice(0, 4), claude.requests[1].messages, 'An earlier message was rewritten.')
+  assert.ok(claude.requests.every((r) => r.system === claude.requests[0].system), 'The top-level system prompt changed.')
   claude.done(agent.messages)
 })

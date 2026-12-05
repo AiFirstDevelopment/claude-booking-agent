@@ -1,7 +1,9 @@
 // A scripted stand-in for the Messages API, so the tests never call Claude and cost nothing.
 // Each test lists the responses Claude "sends", in order. Every request the agent makes is also checked against the
 // rules of the Messages API, and a request that breaks one fails the test:
-//   - no message is empty, and the last one is from the user;
+//   - no message is empty, and the last one is from the user or a system message after it;
+//   - a system message in the conversation comes right after a user message, and ends the request or comes right
+//     before Claude's answer;
 //   - the tools are the same on every request;
 //   - the conversation is only appended to: each request starts with the previous request's messages, then the
 //     previous response's content, unchanged (thinking blocks included);
@@ -115,8 +117,14 @@ export class FakeClaude {
   private check(request: Params) {
     const choice = request.tool_choice?.type
     assert.ok(choice !== 'any' && choice !== 'tool', `tool_choice ${choice} is a 400 on claude-opus-5-5.`)
-    request.messages.forEach((m, i) => assert.ok(!isEmpty(m), `Message ${i} is empty.`))
-    assert.equal(request.messages.at(-1)?.role, 'user', 'A request must end with a user message.')
+    request.messages.forEach((m, i) => {
+      assert.ok(!isEmpty(m), `Message ${i} is empty.`)
+      if (m.role !== 'system') return
+      assert.equal(request.messages[i - 1]?.role, 'user', `System message ${i} does not follow a user message.`)
+      assert.ok([undefined, 'assistant'].includes(request.messages[i + 1]?.role), `System message ${i} is followed by a ${request.messages[i + 1]?.role} message.`)
+    })
+    const last = request.messages.findLast((m) => m.role !== 'system')
+    assert.equal(last?.role, 'user', 'A request must end with a user message, or a system message after one.')
 
     const previous = this.requests.at(-1)
     if (!previous || !this.last) return

@@ -109,6 +109,11 @@ export class Studio {
     return this.members.find((m) => m.email.toLowerCase() === email.trim().toLowerCase())
   }
 
+  member(id: string): Member | undefined {
+    this.check()
+    return this.members.find((m) => m.id === id)
+  }
+
   searchClasses(date: string, type: ClassType | 'any'): StudioClass[] {
     this.check()
     return this.classes.filter((c) => c.date === date && (type === 'any' || c.type === type))
