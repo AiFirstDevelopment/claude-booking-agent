@@ -110,6 +110,40 @@ with every reply and tool call. The cost is Claude Code's own estimate (`total_c
 `evals/2026-12-05T1157-claude-opus-5-5-low.md` passed 30 chats out of 30: 79 tool calls, 6 refused (3 lookups of
 another member, 3 late cancellations), 6 hand-offs, $0.36.
 
+## The studio's website
+
+From step 18, `npm run web` puts the agent behind a chat box on the studio's own page: a small web server on Node's
+built-in `http` (`src/web.ts`), with no new dependency, serving the page in `public/` and one endpoint the chat box
+posts each message to. It runs on your API key, which stays on the server: the page never sees it. With your key set as
+above:
+
+```bash
+npm run web
+```
+
+Then open http://localhost:3000 and chat with the studio. `PORT` changes the port, and `STUDIO_NOW` sets the studio's
+clock rather than your computer's, for example `STUDIO_NOW=2026-12-07T09:00 npm run web`. The clock is read once, when
+the server starts, and Claude is told that date and time, so a member's "tonight" means tonight on the studio's clock.
+
+Each browser gets its own chat, named by a cookie, with its own agent: two members never share a chat or the member
+it found. All the chats book into one studio, as they would at a real one. A message is at most 500 characters; a
+member who sends another before the answer arrives is asked to wait; a failed reply is said plainly in the chat, and
+its details go to the server's log. At most 200 chats are kept, the one used longest ago forgotten first.
+
+It is one server process on one computer. The studio, the chats and which agent each cookie names live in that
+process's memory, and each agent resumes its chat from Claude Code's session files on that computer (under
+`~/.claude/projects`), so a restart forgets every chat and every booking, and two servers would not share them. It
+listens on your computer only (`127.0.0.1`). The chat endpoint takes only JSON, and the cookie is `HttpOnly` and
+`SameSite=Strict`, so another site's page can't post to it as one of your members.
+
+Putting it online takes more than this step builds: HTTPS in front of it, with the cookie marked `Secure`; a real
+database for the studio's members, classes and bookings, and for the chats, so a restart or a second server loses
+nothing; a studio clock that keeps time rather than reading it once; members who sign in, so a chat is tied to an
+account rather than to whatever email is typed into it; Claude Code's sessions kept where every server can read them
+(Anthropic's docs: session files are local to the machine that made them, and the SDK takes a session store for
+another host); rate limits for each visitor and each address; and a cap on what the API key may spend in a day. Each reply also starts its own Claude Code process on the server, which sets how many chats one computer can
+answer at once.
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -158,6 +192,7 @@ returns to the finished agent.
 | 15 | An agent that isn't a coding agent: no built-in tools, none of your own Claude Code setup, only the studio's tools | [Claude Code features in the SDK](https://code.claude.com/docs/en/agent-sdk/claude-code-features), [Permissions](https://code.claude.com/docs/en/agent-sdk/permissions), [Modifying system prompts](https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts) |
 | 16 | Hooks: a late cancellation denied by a `PreToolUse` hook before the tool runs, a search trimmed by a `PostToolUse` hook, and the member's facts sent with the results as `additionalContext` | [Hooks in the SDK](https://code.claude.com/docs/en/agent-sdk/hooks), [Hooks reference](https://code.claude.com/docs/en/hooks), [Permissions](https://code.claude.com/docs/en/agent-sdk/permissions) |
 | 17 | The live eval: ten member conversations through the SDK agent, each scored in code from the studio's bookings, credits and hand-offs, the results committed in `evals/` | [Define success criteria and build evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests), [Track cost and usage](https://code.claude.com/docs/en/agent-sdk/cost-tracking) |
+| 18 | On the studio's website: a chat box on the studio's page, each browser with its own agent, all on one studio | [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview), [Sessions](https://code.claude.com/docs/en/agent-sdk/sessions), [Hosting the Agent SDK](https://code.claude.com/docs/en/agent-sdk/hosting) |
 
 ## License
 

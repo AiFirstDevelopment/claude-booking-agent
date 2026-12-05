@@ -9,6 +9,7 @@
   "scripts": {
     "start": "tsx src/main.ts",
     "eval": "tsx src/eval-main.ts",
+    "web": "tsx src/web-main.ts",
     "typecheck": "tsc",
     "test": "tsc && node --import tsx --test test/studio.test.ts test/agent.test.ts"
   },
