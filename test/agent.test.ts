@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import type Anthropic from '@anthropic-ai/sdk'
 import { test } from 'node:test'
+import * as agents from '../src/agent.ts'
 import { BookingAgent, EFFORT, HANDED_OFF, MAX_TOOL_ROUNDS, MODEL, RETRY_MAX_TOKENS } from '../src/agent.ts'
 import { Studio } from '../src/studio.ts'
 import { tools } from '../src/tools.ts'
+import { FakeAgentSdk } from './fake-agent-sdk.ts'
 import { FakeClaude } from './fake-claude.ts'
 
 const TODAY = '2026-12-07'
@@ -406,4 +408,49 @@ test('step 13: the tools, the system prompt and the conversation are cached, and
     "The chat's usage does not add up every request's new, cache-written and cache-read tokens, compaction included.",
   )
   claude.done(agent.messages)
+})
+
+test('step 14: the Claude Agent SDK runs the loop, with the five tools as an MCP server inside the program', async () => {
+  // Typed so this test also compiles against the agent before this step, where it fails on the assertion instead.
+  const { SdkBookingAgent } = agents as unknown as {
+    SdkBookingAgent?: new (studio: Studio, query: FakeAgentSdk['query']) => { reply(text: string): Promise<string>; usage: unknown }
+  }
+  assert.ok(SdkBookingAgent, 'No agent runs on the Claude Agent SDK: src/agent.ts exports no SdkBookingAgent.')
+  const sdk = new FakeAgentSdk([
+    {
+      rounds: [
+        [{ name: 'book_class', input: { member_id: 'm-101', class_id: `c-${TODAY}-0700` } }],
+        [{ name: 'find_member', input: { email: 'ana@example.com' } }],
+        [{ name: 'book_class', input: { member_id: 'm-101', class_id: `c-${TODAY}-0700` } }],
+      ],
+      text: 'Booked: yoga at 07:00.',
+    },
+    // The chat's member stays found from one reply to the next: no other member can be looked up in it.
+    { rounds: [[{ name: 'find_member', input: { email: 'ben@example.com' } }]], text: "I can only help with your own bookings." },
+    // Step 3's limit: a reply that runs out of turns goes to a person.
+    { subtype: 'error_max_turns' },
+  ])
+  const studio = new Studio(TODAY)
+  const agent = new SdkBookingAgent(studio, sdk.query)
+  assert.equal(await agent.reply('Book me into yoga today, ana@example.com'), 'Booked: yoga at 07:00.')
+  assert.equal(await agent.reply('Book ben@example.com in too'), 'I can only help with your own bookings.')
+  assert.equal(await agent.reply('Book me into everything this week'), HANDED_OFF)
+  assert.deepEqual(studio.handOffs, ['The Agent SDK stopped: error_max_turns.'])
+  const [first, second, third] = sdk.calls
+  assert.deepEqual(first.tools, tools.map((t) => t.name), 'The MCP server does not list the five tools.')
+  assert.equal(first.options.model, MODEL)
+  assert.equal(first.options.effort, EFFORT)
+  assert.equal(first.options.maxTurns, MAX_TOOL_ROUNDS, "maxTurns does not keep step 3's limit.")
+  assert.match(String(first.options.systemPrompt), new RegExp(`Today is ${TODAY}`))
+  // The tools' rules hold through the MCP server: no booking before the member is found.
+  assert.deepEqual(first.results.map((r) => r.isError), [true, false, false])
+  assert.match(first.results[0].text, /Not allowed/)
+  assert.equal(studio.bookingsFor('m-101').length, 1)
+  assert.equal(second.options.resume, first.session, "The second reply does not go on from the first one's session.")
+  assert.deepEqual(second.results.map((r) => r.isError), [true], 'Another member was looked up in the same chat.')
+  assert.match(second.results[0].text, /Not allowed/)
+  assert.equal(third.options.resume, first.session)
+  // Each reply's tokens added up from its result: the fake reports 10, 20, 30 and 40.
+  assert.deepEqual(agent.usage, { input: 30, cacheWrite: 60, cacheRead: 90, output: 120 })
+  sdk.done()
 })

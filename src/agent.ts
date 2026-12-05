@@ -1,7 +1,8 @@
 // The booking agent: the conversation with Claude, one turn at a time.
 import Anthropic from '@anthropic-ai/sdk'
+import { query } from '@anthropic-ai/claude-agent-sdk'
 import { Studio } from './studio.ts'
-import { type Chat, memberFacts, runTool, tools } from './tools.ts'
+import { type Chat, memberFacts, runTool, studioServer, tools } from './tools.ts'
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 type Effort = (typeof EFFORTS)[number]
@@ -46,6 +47,15 @@ export interface Usage {
   output: number
 }
 
+/** What the agent is told before the chat: who it is, what it does, and today's date on the studio's clock. */
+export const systemPrompt = (studio: Studio) =>
+  [
+    'You are the booking assistant of Juniper Street Studio, a fitness studio.',
+    'You help members find, book and cancel classes. Be brief and friendly.',
+    'When you need several lookups that do not depend on each other, ask for them all at once.',
+    `Today is ${studio.today}.`,
+  ].join('\n')
+
 export class BookingAgent {
   /** The whole conversation, sent with every request. Earlier messages are never changed; an unfinished exchange may be dropped. */
   readonly messages: Anthropic.Beta.BetaMessageParam[] = []
@@ -65,13 +75,7 @@ export class BookingAgent {
    * changes the chat.
    */
   private get system(): Anthropic.Beta.BetaTextBlockParam[] {
-    const text = [
-      'You are the booking assistant of Juniper Street Studio, a fitness studio.',
-      'You help members find, book and cancel classes. Be brief and friendly.',
-      'When you need several lookups that do not depend on each other, ask for them all at once.',
-      `Today is ${this.studio.today}.`,
-    ].join('\n')
-    return [{ type: 'text', text, cache_control: { type: 'ephemeral' } }]
+    return [{ type: 'text', text: systemPrompt(this.studio), cache_control: { type: 'ephemeral' } }]
   }
 
   private async send(maxTokens = MAX_TOKENS) {
@@ -188,6 +192,60 @@ export class BookingAgent {
    */
   private giveUp(start: number, reason: string) {
     this.messages.length = start
+    this.studio.handOff(reason)
+    return HANDED_OFF
+  }
+}
+
+/**
+ * The same agent with the Claude Agent SDK running the loop: the SDK sends the requests, runs the tools Claude asks for
+ * through the studio's MCP server inside this program, and sends the results back, until Claude answers. Each reply
+ * goes on from the SDK's session for this chat, so Claude sees the chat so far.
+ */
+export class SdkBookingAgent {
+  /** The member this chat has found. The tools' rules still decide who can be booked or cancelled. */
+  readonly chat: Chat = {}
+  /** The tokens this chat's replies used, from each reply's result. */
+  readonly usage: Usage = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 }
+  /** The SDK's session for this chat, from the first reply's result. */
+  private session?: string
+
+  constructor(
+    private readonly studio: Studio,
+    private readonly run = query,
+  ) {}
+
+  /** Sends what the member typed and returns Claude's answer. */
+  async reply(text: string): Promise<string> {
+    const messages = this.run({
+      prompt: text,
+      options: {
+        model: MODEL,
+        effort: EFFORT,
+        systemPrompt: systemPrompt(this.studio),
+        mcpServers: { studio: studioServer(this.studio, this.chat) },
+        // The studio's five tools run without asking.
+        allowedTools: tools.map((t) => `mcp__studio__${t.name}`),
+        maxTurns: MAX_TOOL_ROUNDS,
+        resume: this.session,
+      },
+    })
+    for await (const message of messages) {
+      if (message.type !== 'result') continue
+      this.session = message.session_id
+      this.usage.input += message.usage.input_tokens
+      this.usage.cacheWrite += message.usage.cache_creation_input_tokens
+      this.usage.cacheRead += message.usage.cache_read_input_tokens
+      this.usage.output += message.usage.output_tokens
+      if (message.subtype !== 'success') return this.giveUp(`The Agent SDK stopped: ${message.subtype}.`)
+      if (message.is_error) throw new Error(message.result)
+      if (message.stop_reason === 'refusal') return this.giveUp('Claude declined to answer.')
+      return message.result
+    }
+    throw new Error('The Agent SDK ended without a result.')
+  }
+
+  private giveUp(reason: string) {
     this.studio.handOff(reason)
     return HANDED_OFF
   }
