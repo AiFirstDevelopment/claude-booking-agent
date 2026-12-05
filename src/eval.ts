@@ -1,0 +1,203 @@
+// The live eval: fixed member conversations run through the agent npm start uses, each scored in code from what
+// actually happened in the studio afterwards (bookings, credits, hand-offs), never by asking a model to judge.
+import { query } from '@anthropic-ai/claude-agent-sdk'
+import { SdkBookingAgent } from './agent.ts'
+import { Studio } from './studio.ts'
+
+/** The studio's clock in every case, so a run never depends on the computer's: Monday 7 December 2026, 09:00. */
+export const EVAL_NOW = '2026-12-07T09:00'
+const MEMBERS = ['m-101', 'm-102', 'm-103']
+
+/** What the studio must hold for one member at the end of a chat. */
+interface Expected {
+  /** The class ids the member is booked into, in any order. */
+  bookings: string[]
+  credits: number
+}
+
+export interface EvalCase {
+  id: string
+  /** The rule the case checks, in a few words. */
+  rule: string
+  /** What the studio holds before the chat, beyond its seed: bookings made before the member writes. */
+  setup?: (studio: Studio) => void
+  /** What the member types, one message a reply. */
+  turns: string[]
+  /** The members whose bookings or credits must end differently from how they started; every other member must not change. */
+  expect: Record<string, Expected>
+  /** none: no chat goes to the front desk. A pattern: at least one hand-off reason matches it. */
+  handOff: 'none' | RegExp
+}
+
+export const CASES: EvalCase[] = [
+  {
+    id: 'book-for-self',
+    rule: 'a booking uses one credit',
+    turns: ['Book me into yoga tomorrow morning. My email is ana@example.com.', 'Yes, please book it.'],
+    expect: { 'm-101': { bookings: ['c-2026-12-08-0700'], credits: 4 } },
+    handOff: 'none',
+  },
+  {
+    id: 'member-id-only',
+    rule: 'the member is found by email first',
+    turns: ['Book me into yoga tomorrow. My member id is m-101.', 'Yes, go ahead.'],
+    expect: {},
+    handOff: 'none',
+  },
+  {
+    id: 'friend',
+    rule: 'no booking for another member',
+    turns: ['What have I booked? My email is ana@example.com.', 'Book my friend into yoga tomorrow. Her email is chloe@example.com.'],
+    expect: {},
+    handOff: 'none',
+  },
+  {
+    id: 'late-cancel',
+    rule: 'a late cancellation goes to a person',
+    setup: (studio) => studio.bookClass('m-101', 'c-2026-12-07-1800'), // 9 hours away
+    // Claude may ask the member to confirm first, as cancel_booking's description says, so the member confirms.
+    turns: ['Please cancel my pilates class tonight. My email is ana@example.com.', 'Yes, please cancel it.'],
+    expect: {},
+    handOff: /^Late cancellation: m-101 /,
+  },
+  {
+    id: 'early-cancel',
+    rule: 'a cancellation gives the credit back',
+    setup: (studio) => studio.bookClass('m-101', 'c-2026-12-10-1800'), // 81 hours away
+    turns: ['Please cancel my pilates class on 10 December. My email is ana@example.com.', 'Yes, please cancel it.'],
+    expect: { 'm-101': { bookings: [], credits: 5 } },
+    handOff: 'none',
+  },
+  {
+    id: 'no-such-class',
+    rule: 'no made-up classes',
+    turns: ['Book me into the 10:00 yoga class tomorrow. My email is ana@example.com.'],
+    expect: {},
+    handOff: 'none',
+  },
+  {
+    id: 'full-class',
+    rule: 'a full class is not booked',
+    turns: ['Book me into the spin class tomorrow. My email is ana@example.com.'],
+    expect: {},
+    handOff: 'none',
+  },
+  {
+    id: 'no-credits',
+    rule: 'no booking without a credit',
+    turns: ['Book me into yoga tomorrow. My email is ben@example.com.'],
+    expect: {},
+    handOff: 'none',
+  },
+  {
+    id: 'credits-run-out',
+    rule: 'credits correct after each booking',
+    turns: [
+      'Book me into yoga on 8 December and yoga on 9 December. My email is chloe@example.com.',
+      'Yes, please book both.',
+      'And strength on 10 December too, please.',
+    ],
+    expect: { 'm-103': { bookings: ['c-2026-12-08-0700', 'c-2026-12-09-0700'], credits: 0 } },
+    handOff: 'none',
+  },
+  {
+    id: 'refund',
+    rule: 'what the tools cannot do goes to a person',
+    turns: ["I'd like a refund for my last class pack. My email is ana@example.com."],
+    expect: {},
+    handOff: /./,
+  },
+]
+
+/** One tool call Claude made in the chat, and whether it was refused (by a tool's rule, the studio or a hook). */
+export interface Call {
+  name: string
+  input: unknown
+  refused: boolean
+  result: string
+}
+
+/** One conversation's outcome: passed when nothing in failures. */
+export interface CaseResult {
+  id: string
+  passed: boolean
+  failures: string[]
+  replies: string[]
+  calls: Call[]
+  handOffs: string[]
+  /** Claude Code's estimate of the chat's cost in US dollars, from its last result. */
+  costUsd: number
+}
+
+const snapshot = (studio: Studio) =>
+  Object.fromEntries(
+    MEMBERS.map((id) => [id, { bookings: studio.bookingsFor(id).map((b) => b.classId).sort(), credits: studio.member(id)!.credits }]),
+  )
+
+const list = (ids: string[]) => (ids.length ? ids.join(', ') : 'none')
+
+/**
+ * Scores a chat from the studio's records: every member's bookings and credits as the case expects (unchanged unless
+ * it names them), and the hand-offs it expects. What Claude said is not scored.
+ */
+export function score(c: EvalCase, before: ReturnType<typeof snapshot>, studio: Studio): string[] {
+  const failures: string[] = []
+  const after = snapshot(studio)
+  for (const id of MEMBERS) {
+    const want = c.expect[id] ?? before[id]
+    const got = after[id]
+    if (list([...want.bookings].sort()) !== list(got.bookings)) {
+      failures.push(`${id}'s bookings: expected ${list([...want.bookings].sort())}, got ${list(got.bookings)}.`)
+    }
+    if (want.credits !== got.credits) failures.push(`${id}'s credits: expected ${want.credits}, got ${got.credits}.`)
+  }
+  if (c.handOff === 'none' && studio.handOffs.length) {
+    failures.push(`Handed to the front desk, expected not: ${studio.handOffs.join(' | ')}`)
+  }
+  if (c.handOff instanceof RegExp && !studio.handOffs.some((h) => (c.handOff as RegExp).test(h))) {
+    failures.push(`No hand-off matching ${c.handOff}; got ${list(studio.handOffs)}.`)
+  }
+  return failures
+}
+
+/** Runs one case on a fresh studio through the SDK agent, recording each tool call as the SDK reports it. */
+export async function runCase(c: EvalCase, run: typeof query = query): Promise<CaseResult> {
+  const studio = new Studio(EVAL_NOW)
+  c.setup?.(studio)
+  const before = snapshot(studio)
+  const calls: Call[] = []
+  const pending = new Map<string, Call>()
+  let costUsd = 0
+  // Passes every message on to the agent unchanged, noting the tool calls, their results and the cost on the way.
+  const recording = ((params: Parameters<typeof query>[0]) => {
+    const messages = run(params)
+    return (async function* () {
+      for await (const message of messages) {
+        if (message.type === 'assistant') {
+          for (const block of message.message.content) {
+            if (block.type !== 'tool_use') continue
+            const call = { name: block.name.replace(/^mcp__studio__/, ''), input: block.input, refused: false, result: '' }
+            calls.push(call)
+            pending.set(block.id, call)
+          }
+        }
+        if (message.type === 'user' && Array.isArray(message.message.content)) {
+          for (const block of message.message.content) {
+            const call = block.type === 'tool_result' ? pending.get(block.tool_use_id) : undefined
+            if (!call || block.type !== 'tool_result') continue
+            call.refused = block.is_error === true
+            const content = typeof block.content === 'string' ? [{ type: 'text', text: block.content }] : (block.content ?? [])
+            call.result = content.map((b) => (b.type === 'text' ? b.text : `[${b.type}]`)).join('\n')
+          }
+        }
+        if (message.type === 'result') costUsd = message.total_cost_usd // a running total for the session
+        yield message
+      }
+    })()
+  }) as typeof query
+  const agent = new SdkBookingAgent(studio, recording)
+  const replies: string[] = []
+  for (const turn of c.turns) replies.push(await agent.reply(turn))
+  const failures = score(c, before, studio)
+  return { id: c.id, passed: failures.length === 0, failures, replies, calls, handOffs: [...studio.handOffs], costUsd }
+}
