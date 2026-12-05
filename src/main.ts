@@ -15,6 +15,8 @@ for await (const line of terminal) {
   if (text) {
     try {
       console.log(`\nAssistant: ${await agent.reply(text)}`)
+      const { input, cacheWrite, cacheRead, output } = agent.usage
+      console.log(`\n(Tokens so far: ${input} input, ${cacheWrite} written to the cache, ${cacheRead} read from it, ${output} output.)`)
     } catch (error) {
       if (error instanceof Anthropic.AuthenticationError || /resolve authentication/i.test(String(error))) {
         console.log('\nNo valid Anthropic API key. Set it with the command in the README, then run npm start again.')

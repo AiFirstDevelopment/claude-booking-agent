@@ -20,7 +20,7 @@ test('a reply is sent with the model, effort and studio context', async () => {
   const [first] = claude.requests
   assert.equal(first.model, MODEL)
   assert.equal(first.output_config?.effort, EFFORT)
-  assert.match(String(first.system), new RegExp(`Today is ${TODAY}`))
+  assert.match(JSON.stringify(first.system), new RegExp(`Today is ${TODAY}`))
   claude.done(agent.messages)
 })
 
@@ -334,7 +334,7 @@ test('step 11: the member found, and each change to them, is added as a system m
   assert.match(String(booked.content), new RegExp(`Ana Ruiz, m-101, 4 class credits, bookings b-1 \\(class c-${TODAY}-0700\\)`))
   assert.equal(lastOf(4).role, 'user', 'The facts after the booking were sent again after a search that changed nothing.')
   assert.deepEqual(claude.requests[3].messages.slice(0, 4), claude.requests[1].messages, 'An earlier message was rewritten.')
-  assert.ok(claude.requests.every((r) => r.system === claude.requests[0].system), 'The top-level system prompt changed.')
+  assert.ok(claude.requests.every((r) => JSON.stringify(r.system) === JSON.stringify(claude.requests[0].system)), 'The top-level system prompt changed.')
   claude.done(agent.messages)
 })
 
@@ -366,5 +366,44 @@ test("step 12: a long chat is compacted on the server, and the member's facts ar
   const next = claude.requests[4].messages.at(-1)!
   assert.equal(next.role, 'system', "After a compaction that came with an answer, the facts did not go with the member's next message.")
   assert.equal(next.content, facts.content)
+  claude.done(agent.messages)
+})
+
+test('step 13: the tools, the system prompt and the conversation are cached, and the usage counts what was written and read', async () => {
+  const claude = new FakeClaude([
+    { tools: [{ name: 'search_classes', input: { date: TODAY, class_type: 'yoga' } }], usage: { input_tokens: 4, cache_creation_input_tokens: 1426, cache_read_input_tokens: 0, output_tokens: 127 } },
+    { text: 'Yoga is at 07:00 with Maya Lind.', usage: { input_tokens: 2, cache_creation_input_tokens: 354, cache_read_input_tokens: 1426, output_tokens: 137 } },
+    {
+      compaction: 'The member asked for yoga today; it is at 07:00.',
+      text: 'Booked.',
+      // A compaction's own step is left out of the top-level counts and listed in usage.iterations.
+      usage: {
+        input_tokens: 3,
+        cache_creation_input_tokens: 200,
+        cache_read_input_tokens: 1400,
+        output_tokens: 40,
+        iterations: [
+          { type: 'compaction', input_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 50000, output_tokens: 300, cache_creation: null },
+          { type: 'message', input_tokens: 3, cache_creation_input_tokens: 200, cache_read_input_tokens: 1400, output_tokens: 40, cache_creation: null, model: null },
+        ],
+      },
+    },
+  ])
+  const agent = new BookingAgent(claude.client, new Studio(TODAY))
+  await agent.reply('Any yoga today?')
+  await agent.reply('Book it.')
+  for (const request of claude.requests) {
+    const system = request.system as Anthropic.Beta.BetaTextBlockParam[]
+    assert.ok(Array.isArray(system), 'The system prompt is a plain string, so no cache breakpoint can mark its end.')
+    assert.deepEqual(system.at(-1)!.cache_control, { type: 'ephemeral' }, 'The end of the system prompt is not marked for caching.')
+    assert.deepEqual(request.cache_control, { type: 'ephemeral' }, 'The conversation is not cached as it grows.')
+  }
+  // Typed so this test also compiles against the agent before this step, where it fails on the assertions instead.
+  const { usage } = agent as BookingAgent & { usage?: unknown }
+  assert.deepEqual(
+    usage,
+    { input: 59, cacheWrite: 1980, cacheRead: 52826, output: 604 },
+    "The chat's usage does not add up every request's new, cache-written and cache-read tokens, compaction included.",
+  )
   claude.done(agent.messages)
 })

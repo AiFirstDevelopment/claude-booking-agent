@@ -38,30 +38,49 @@ export const textOf = (response: Anthropic.Beta.BetaMessage) =>
 /** A compaction block that holds a summary. One with no summary (content null) changes nothing, and the API ignores it. */
 const isSummary = (block: { type: string; content?: unknown }) => block.type === 'compaction' && block.content != null
 
+/** Input and output tokens, the input split three ways: new, written to the cache, and read from it. */
+export interface Usage {
+  input: number
+  cacheWrite: number
+  cacheRead: number
+  output: number
+}
+
 export class BookingAgent {
   /** The whole conversation, sent with every request. Earlier messages are never changed; an unfinished exchange may be dropped. */
   readonly messages: Anthropic.Beta.BetaMessageParam[] = []
   /** The member this chat has found. The code, not Claude, decides who can be booked or cancelled. */
   readonly chat: Chat = {}
+  /** The tokens this chat's requests used, summed over every request and every step in one, compactions included. */
+  readonly usage: Usage = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 }
 
   constructor(
     private readonly client: Anthropic,
     private readonly studio: Studio,
   ) {}
 
-  private get system() {
-    return [
+  /**
+   * The system prompt, one text block marked for caching: the tools and the system prompt, the same on every request,
+   * are kept on the server and read back at a tenth of the input price or less, and stay cached when a compaction
+   * changes the chat.
+   */
+  private get system(): Anthropic.Beta.BetaTextBlockParam[] {
+    const text = [
       'You are the booking assistant of Juniper Street Studio, a fitness studio.',
       'You help members find, book and cancel classes. Be brief and friendly.',
       'When you need several lookups that do not depend on each other, ask for them all at once.',
       `Today is ${this.studio.today}.`,
     ].join('\n')
+    return [{ type: 'text', text, cache_control: { type: 'ephemeral' } }]
   }
 
-  private send(maxTokens = MAX_TOKENS) {
+  private async send(maxTokens = MAX_TOKENS) {
     // Server-side compaction is a beta: the beta client sends its header. The response, with any compaction block in
     // it, goes back into the conversation as usual, and the API ignores everything before the block from then on.
-    return this.client.beta.messages.create({
+    const response = await this.client.beta.messages.create({
+      // The top-level cache_control caches the conversation too, up to its last block, moving forward as it grows:
+      // the conversation is only ever appended to, so each request reads all of the last one from the cache.
+      cache_control: { type: 'ephemeral' },
       betas: ['compact-2026-01-12'],
       context_management: {
         edits: [
@@ -79,6 +98,15 @@ export class BookingAgent {
       tools,
       messages: this.messages,
     })
+    // With compaction on, usage.iterations lists every step of the request: the top-level counts leave out a
+    // compaction.
+    for (const step of response.usage.iterations ?? [response.usage]) {
+      this.usage.input += step.input_tokens
+      this.usage.cacheWrite += step.cache_creation_input_tokens ?? 0
+      this.usage.cacheRead += step.cache_read_input_tokens ?? 0
+      this.usage.output += step.output_tokens
+    }
+    return response
   }
 
   /** Sends what the member typed and returns Claude's answer. */
