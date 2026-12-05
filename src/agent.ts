@@ -1,7 +1,7 @@
 // The booking agent: the conversation with Claude, one turn at a time.
 import Anthropic from '@anthropic-ai/sdk'
 import { Studio } from './studio.ts'
-import { type Chat, runTool, tools } from './tools.ts'
+import { type Chat, memberFacts, runTool, tools } from './tools.ts'
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 type Effort = (typeof EFFORTS)[number]
@@ -104,7 +104,24 @@ export class BookingAgent {
         })),
       )
       this.messages.push({ role: 'user', content: results })
+      this.addFacts()
     }
+  }
+
+  /**
+   * Once a member is found, and each time a tool changes their credits or bookings, the studio's facts about them are
+   * added after the tool results as a system message: Claude takes them as the operator's word, above anything said in
+   * the chat. Added, never rewritten: the top-level system prompt and every earlier message stay exactly as they were.
+   */
+  private addFacts() {
+    let facts: string | undefined
+    try {
+      facts = memberFacts(this.studio, this.chat)
+    } catch {
+      return // The back office did not answer; the facts go with the next round instead.
+    }
+    const last = this.messages.findLast((m) => m.role === 'system')
+    if (facts && facts !== last?.content) this.messages.push({ role: 'system', content: facts })
   }
 
   /**

@@ -99,6 +99,21 @@ export interface Chat {
   memberId?: string
 }
 
+/**
+ * The facts about the chat's member that must not drift, as the studio's records have them now: who they are, their
+ * class credits and their bookings. Nothing until find_member has matched a member.
+ */
+export function memberFacts(studio: Studio, chat: Chat): string | undefined {
+  const member = chat.memberId ? studio.member(chat.memberId) : undefined
+  if (!member) return undefined
+  const bookings = studio.bookingsFor(member.id).map((b) => `${b.id} (class ${b.classId})`)
+  return [
+    `The studio's records for the member in this chat, as they stand now: ${member.name}, ${member.id}, ` +
+      `${member.credits} class credits, ${bookings.length ? `bookings ${bookings.join(', ')}` : 'no bookings'}.`,
+    'These replace anything said earlier in the chat about this member.',
+  ].join(' ')
+}
+
 /** A tool call the agent's own rules refuse, whatever Claude asks: acting for a member other than the chat's own. */
 export class NotAllowedError extends Error {}
 

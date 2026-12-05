@@ -36,6 +36,8 @@ Ask it something, such as *any yoga today?* Type `exit` to leave.
 
 It uses `claude-opus-5-5` at effort `low`. `CLAUDE_MODEL` and `CLAUDE_EFFORT` change them, for example
 `CLAUDE_MODEL=claude-haiku-5-5 npm start` for the cheapest runs.
+From step 11 on, the agent adds system messages part-way through the chat, which Anthropic's docs say
+`claude-sonnet-5` does not support: use another model.
 
 ## Follow a step
 
@@ -45,7 +47,7 @@ your code matches the step. For step 1:
 
 ```bash
 git switch -c my-agent start
-git checkout step-01 -- test/agent.test.ts
+git checkout step-01 -- test
 npm test
 ```
 
@@ -78,6 +80,7 @@ returns to the finished agent.
 | 8 | Find the member first: the code refuses to book or cancel until it has found the member, and then only for that member | [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) |
 | 9 | Late cancellations go to a person: a class less than 24 hours away is refused in code and handed to the front desk | [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) |
 | 10 | Send Claude only what it needs: a class goes back from a search cut to the fields a booking uses | [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools), [Context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows) |
+| 11 | Facts that must not drift: the member found, their credits and bookings added as a system message part-way through, never a rewrite of the system prompt | [Mid-conversation system messages](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages) |
 
 ## License
 
