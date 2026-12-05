@@ -15,7 +15,9 @@
 import assert from 'node:assert/strict'
 import type Anthropic from '@anthropic-ai/sdk'
 
-type Params = Anthropic.MessageCreateParamsNonStreaming
+type Params = Anthropic.Beta.MessageCreateParamsNonStreaming
+type MessageParam = Anthropic.Beta.BetaMessageParam
+type Message = Anthropic.Beta.BetaMessage
 
 export interface FakeTurn {
   /** Text Claude writes. */
@@ -24,6 +26,8 @@ export interface FakeTurn {
   tools?: { name: string; input: Record<string, unknown> }[]
   /** Why the response stopped; worked out from the content when left out. */
   stop?: Anthropic.StopReason
+  /** Starts the response with a compaction block holding this summary, as the API sends when it compacted the chat. */
+  compaction?: string
   /** Starts the response with a thinking block, which must come back unchanged. */
   thinking?: boolean
   /** The request fails with this error instead, as when the API is down or the key is wrong. */
@@ -32,8 +36,9 @@ export interface FakeTurn {
 
 let ids = 0
 
-export function message(turn: FakeTurn): Anthropic.Message {
+export function message(turn: FakeTurn): Message {
   const content: unknown[] = []
+  if (turn.compaction) content.push({ type: 'compaction', content: turn.compaction, encrypted_content: null })
   if (turn.thinking) content.push({ type: 'thinking', thinking: '', signature: `sig-${++ids}` })
   if (turn.text !== undefined) content.push({ type: 'text', text: turn.text, citations: null })
   for (const tool of turn.tools ?? []) content.push({ type: 'tool_use', id: `toolu_${++ids}`, name: tool.name, input: tool.input })
@@ -47,18 +52,18 @@ export function message(turn: FakeTurn): Anthropic.Message {
     stop_sequence: null,
     stop_details: null,
     usage: { input_tokens: 10, output_tokens: 10 },
-  } as unknown as Anthropic.Message
+  } as unknown as Message
 }
 
-const isEmpty = (m: Anthropic.MessageParam) => (typeof m.content === 'string' ? m.content === '' : m.content.length === 0)
-const calls = (content: Anthropic.MessageParam['content']): Anthropic.ToolUseBlockParam[] =>
-  typeof content === 'string' ? [] : content.flatMap((b) => (b.type === 'tool_use' ? [b] : []))
+const isEmpty = (m: MessageParam) => (typeof m.content === 'string' ? m.content === '' : !m.content?.length)
+const calls = (content: MessageParam['content']): Anthropic.Beta.BetaToolUseBlockParam[] =>
+  typeof content === 'string' || !content ? [] : content.flatMap((b) => (b.type === 'tool_use' ? [b] : []))
 
 /** The tool calls in `asked` are each answered once, by id, in `answer`, results before any text. */
-function checkAnswered(asked: Anthropic.ToolUseBlockParam[], answer: Anthropic.MessageParam | undefined) {
+function checkAnswered(asked: Anthropic.Beta.BetaToolUseBlockParam[], answer: MessageParam | undefined) {
   assert.ok(answer && answer.role === 'user' && Array.isArray(answer.content), 'Tool calls were not answered.')
-  const blocks = answer.content as Anthropic.ContentBlockParam[]
-  const results = blocks.filter((b): b is Anthropic.ToolResultBlockParam => b.type === 'tool_result')
+  const blocks = answer.content as Anthropic.Beta.BetaContentBlockParam[]
+  const results = blocks.filter((b): b is Anthropic.Beta.BetaToolResultBlockParam => b.type === 'tool_result')
   assert.deepEqual(
     results.map((r) => r.tool_use_id).sort(),
     asked.map((c) => c.id).sort(),
@@ -68,7 +73,7 @@ function checkAnswered(asked: Anthropic.ToolUseBlockParam[], answer: Anthropic.M
 }
 
 /** A conversation as the agent keeps it between replies: nothing empty, every tool call answered. */
-export function checkHistory(messages: Anthropic.MessageParam[]) {
+export function checkHistory(messages: MessageParam[]) {
   messages.forEach((m, i) => {
     assert.ok(!isEmpty(m), `Message ${i} is empty.`)
     const asked = calls(m.content)
@@ -78,20 +83,20 @@ export function checkHistory(messages: Anthropic.MessageParam[]) {
 }
 
 /** Where the exchange that `messages` ends with began: the member's last message. */
-const exchangeStart = (messages: Anthropic.MessageParam[]) =>
+const exchangeStart = (messages: MessageParam[]) =>
   messages.findLastIndex((m) => m.role === 'user' && typeof m.content === 'string')
 
 export class FakeClaude {
   readonly requests: Params[] = []
-  private readonly queue: (Anthropic.Message | Error)[]
-  private last?: Anthropic.Message
+  private readonly queue: (Message | Error)[]
+  private last?: Message
 
   constructor(turns: FakeTurn[]) {
     this.queue = turns.map((turn) => (turn.error ? new Error(turn.error) : message(turn)))
   }
 
   readonly messages = {
-    create: async (params: Params): Promise<Anthropic.Message> => {
+    create: async (params: Params): Promise<Message> => {
       const request = structuredClone(params)
       this.check(request)
       const next = this.queue.shift()
@@ -103,13 +108,16 @@ export class FakeClaude {
     },
   }
 
+  /** The beta client (client.beta.messages), for beta features such as server-side compaction: the same fake. */
+  readonly beta = { messages: this.messages }
+
   /** The fake, typed as the client the agent takes. */
   get client() {
     return this as unknown as Anthropic
   }
 
   /** Every response the test scripted was used, and the conversation the agent kept is valid. */
-  done(history: Anthropic.MessageParam[]) {
+  done(history: MessageParam[]) {
     assert.equal(this.queue.length, 0, `${this.queue.length} scripted responses were never requested.`)
     checkHistory(history)
   }
@@ -138,9 +146,10 @@ export class FakeClaude {
       assert.ok(request.max_tokens > previous.max_tokens, 'A retry after max_tokens needs a higher max_tokens.')
       return
     }
-    // The unfinished exchange dropped, and a new message from the member.
+    // The unfinished exchange dropped, and a new message from the member, perhaps with the member's facts after it.
     const start = exchangeStart(previous.messages)
-    if (request.messages.length === start + 1 && typeof request.messages[start].content === 'string') {
+    const rest = request.messages.slice(start + 1).map((m) => m.role).join(',')
+    if ((rest === '' || rest === 'system') && typeof request.messages[start]?.content === 'string') {
       const droppable = ['refusal', 'max_tokens', 'model_context_window_exceeded', 'tool_use'].includes(stop ?? '')
       assert.ok(droppable, `An exchange was dropped after a ${stop} response.`)
       assert.deepEqual(request.messages.slice(0, start), previous.messages.slice(0, start), 'An earlier message was changed.')
@@ -153,8 +162,12 @@ export class FakeClaude {
       { role: 'assistant', content: this.last.content },
       "Claude's last response was not sent back unchanged.",
     )
-    const asked = calls(this.last.content as Anthropic.ContentBlockParam[])
+    const asked = calls(this.last.content as Anthropic.Beta.BetaContentBlockParam[])
     if (asked.length) checkAnswered(asked, request.messages[n + 1])
-    else assert.ok(request.messages.length === n + 2, 'Only the member\'s next message may follow an answer.')
+    else {
+      // The member's next message, and after it perhaps the member's facts, added again after a compaction.
+      const after = request.messages.slice(n + 1).map((m) => m.role).join(',')
+      assert.ok(after === 'user' || after === 'user,system', "Only the member's next message may follow an answer.")
+    }
   }
 }
