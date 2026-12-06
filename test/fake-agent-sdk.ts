@@ -5,11 +5,29 @@
 // A call to a tool the options don't allow fails the test, as Claude Code would not run it without asking. From step
 // 16, it also runs the agent's PreToolUse and PostToolUse hooks around each call, as Claude Code does. From step 17, it
 // yields each round as the SDK does too: an assistant message with the tool calls, then a user message with the results.
+// From step 19, a round may also start a subagent through the Agent tool: the fake checks the agent may (Agent in its
+// tools and allowedTools, the type in its agents), runs the subagent's own rounds against the same MCP server with
+// agent_id set in its hooks, refuses any tool outside the subagent's definition, and answers the Agent call with the
+// subagent's final text, as Claude Code does for a subagent in the foreground.
 import assert from 'node:assert/strict'
 
+/** One tool call Claude "makes". */
+export interface FakeToolCall {
+  name: string
+  input: Record<string, unknown>
+}
+
+/** A subagent Claude starts with the Agent tool: its type, the task it is given, its own rounds and its last message. */
+export interface FakeSpawn {
+  agent: string
+  task: string
+  rounds?: FakeToolCall[][]
+  text: string
+}
+
 export interface FakeReply {
-  /** Rounds of tool calls, in order, each run against the agent's MCP server. */
-  rounds?: { name: string; input: Record<string, unknown> }[][]
+  /** Rounds of tool calls, in order, each run against the agent's MCP server; a round may also start subagents. */
+  rounds?: (FakeToolCall | FakeSpawn)[][]
   /** The answer Claude ends with. */
   text?: string
   /** The result's subtype, in place of success: error_max_turns, for one. */
@@ -33,7 +51,11 @@ export interface FakeCall {
     raw?: string
     /** What PostToolUse hooks added for Claude next to the result. */
     context?: string
+    /** The subagent that made the call, by type; none for the chat's own thread. */
+    agent?: string
   }[]
+  /** The subagents started, in order: type, task, the id Claude Code gave each, and what came back. */
+  spawns: { agent: string; task: string; agentId: string; result: string }[]
   /** The session the result named. */
   session?: string
 }
@@ -108,7 +130,7 @@ export class FakeAgentSdk {
   private async *run({ prompt, options = {} }: { prompt: string; options?: Record<string, any> }) {
     const reply = this.queue.shift()
     assert.ok(reply, 'The agent sent a query the test did not script.')
-    const call: FakeCall = { prompt, options, tools: [], results: [] }
+    const call: FakeCall = { prompt, options, tools: [], results: [], spawns: [] }
     this.calls.push(call)
     const servers = Object.entries(options.mcpServers ?? {}) as [string, { type: string; instance?: any }][]
     const [server, config] = servers.find(([, s]) => s.type === 'sdk') ?? []
@@ -119,38 +141,84 @@ export class FakeAgentSdk {
       call.tools = (await pipe.request('tools/list', {})).tools.map((t: { name: string }) => t.name)
     }
     let ids = 0
+    /** Runs one tool call through the hooks and the MCP server, as the chat's own thread or as a subagent. */
+    const runOne = async ({ name, input }: FakeToolCall, agent?: { type: string; id: string }) => {
+      const full = `mcp__${server}__${name}`
+      assert.ok(options.allowedTools?.includes(full), `${full} is not in allowedTools, so it would not run without asking.`)
+      const who = agent ? { agent_id: agent.id, agent_type: agent.type } : {}
+      const before = await runHooks(options, 'PreToolUse', { tool_name: full, tool_input: input, ...who })
+      const deny = before.find((o) => o.permissionDecision === 'deny')
+      if (deny) {
+        // Claude Code names the hook before its reason, as it does for any hook that blocks a call.
+        const entry = { name, text: `PreToolUse:${full} hook error: ${deny.permissionDecisionReason}`, isError: true, denied: true, agent: agent?.type }
+        call.results.push(entry)
+        return entry
+      }
+      const result = await pipe.request('tools/call', { name, arguments: input })
+      const text = result.content.map((c: { text: string }) => c.text).join('\n')
+      const entry: FakeCall['results'][number] = { name, text, raw: text, isError: result.isError === true, agent: agent?.type }
+      // Claude Code runs PostToolUse after a call that succeeded, with an MCP tool's content blocks as its response.
+      if (!entry.isError) {
+        for (const output of await runHooks(options, 'PostToolUse', { tool_name: full, tool_input: input, tool_response: result.content, ...who })) {
+          if (output.updatedToolOutput !== undefined) {
+            entry.text = output.updatedToolOutput.map((c: { text: string }) => c.text).join('\n')
+            entry.rewritten = true
+          }
+          if (output.additionalContext) entry.context = [entry.context, output.additionalContext].filter(Boolean).join('\n')
+        }
+      }
+      call.results.push(entry)
+      return entry
+    }
     for (const round of reply.rounds ?? []) {
       assert.ok(config, 'Claude asked for a tool, and the agent gave the SDK no MCP server inside the program.')
-      const uses = round.map(({ name, input }) => ({ type: 'tool_use', id: `toolu_${++ids}`, name: `mcp__${server}__${name}`, input }))
+      const uses = round.map((item) =>
+        'agent' in item
+          ? { type: 'tool_use', id: `toolu_${++ids}`, name: 'Agent', input: { subagent_type: item.agent, description: item.agent, prompt: item.task } }
+          : { type: 'tool_use', id: `toolu_${++ids}`, name: `mcp__${server}__${item.name}`, input: item.input },
+      )
       yield { type: 'assistant', message: { role: 'assistant', content: uses }, parent_tool_use_id: null }
-      const first = call.results.length
-      for (const { name, input } of round) {
-        const full = `mcp__${server}__${name}`
-        assert.ok(options.allowedTools?.includes(full), `${full} is not in allowedTools, so it would not run without asking.`)
-        const before = await runHooks(options, 'PreToolUse', { tool_name: full, tool_input: input })
-        const deny = before.find((o) => o.permissionDecision === 'deny')
-        if (deny) {
-          // Claude Code names the hook before its reason, as it does for any hook that blocks a call.
-          call.results.push({ name, text: `PreToolUse:${full} hook error: ${deny.permissionDecisionReason}`, isError: true, denied: true })
+      const content = []
+      for (const [i, item] of round.entries()) {
+        if (!('agent' in item)) {
+          const r = await runOne(item)
+          content.push({ type: 'tool_result', tool_use_id: uses[i].id, content: r.text, is_error: r.isError })
           continue
         }
-        const result = await pipe.request('tools/call', { name, arguments: input })
-        const text = result.content.map((c: { text: string }) => c.text).join('\n')
-        const entry: FakeCall['results'][number] = { name, text, raw: text, isError: result.isError === true }
-        // Claude Code runs PostToolUse after a call that succeeded, with an MCP tool's content blocks as its response.
-        if (!entry.isError) {
-          for (const output of await runHooks(options, 'PostToolUse', { tool_name: full, tool_input: input, tool_response: result.content })) {
-            if (output.updatedToolOutput !== undefined) {
-              entry.text = output.updatedToolOutput.map((c: { text: string }) => c.text).join('\n')
-              entry.rewritten = true
-            }
-            if (output.additionalContext) entry.context = [entry.context, output.additionalContext].filter(Boolean).join('\n')
+        assert.ok(options.tools?.includes('Agent'), "Claude started a subagent, and Agent is not in the agent's tools.")
+        assert.ok(options.allowedTools?.includes('Agent'), 'Agent is not in allowedTools, so a subagent would not start without asking.')
+        const definition = options.agents?.[item.agent]
+        assert.ok(definition, `There is no subagent called ${item.agent} in options.agents.`)
+        const agent = { type: item.agent, id: `agent-${++ids}` }
+        for (const inner of item.rounds ?? []) {
+          for (const tool of inner) {
+            const full = `mcp__${server}__${tool.name}`
+            // Claude Code offers a subagent only the tools its definition lists, so it could not make this call.
+            assert.ok(definition.tools?.includes(full), `${item.agent} called ${full}, which is not in its tools.`)
           }
+          const innerUses = inner.map((t) => ({ type: 'tool_use', id: `toolu_${++ids}`, name: `mcp__${server}__${t.name}`, input: t.input }))
+          yield { type: 'assistant', message: { role: 'assistant', content: innerUses }, parent_tool_use_id: uses[i].id }
+          const innerResults = []
+          for (const [j, tool] of inner.entries()) {
+            const r = await runOne(tool, agent)
+            innerResults.push({ type: 'tool_result', tool_use_id: innerUses[j].id, content: r.text, is_error: r.isError })
+          }
+          yield { type: 'user', message: { role: 'user', content: innerResults }, parent_tool_use_id: uses[i].id }
         }
-        call.results.push(entry)
+        call.spawns.push({ agent: item.agent, task: item.task, agentId: agent.id, result: item.text })
+        content.push({ type: 'tool_result', tool_use_id: uses[i].id, content: [{ type: 'text', text: item.text }], is_error: false })
+        Object.assign(uses[i], { result: { status: 'completed', agentId: agent.id, agentType: item.agent, resolvedModel: options.env?.CLAUDE_CODE_SUBAGENT_MODEL ?? definition.model } })
       }
-      const content = call.results.slice(first).map((r, i) => ({ type: 'tool_result', tool_use_id: uses[i].id, content: r.text, is_error: r.isError }))
-      yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }
+      if (!uses.some((u) => 'result' in u)) {
+        yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }
+        continue
+      }
+      // With a subagent in the round, each result comes in a message of its own, as Claude Code sends them, and the
+      // Agent tool's own output comes with its result as tool_use_result: the subagent's id and the model it ran on.
+      for (const [i, block] of content.entries()) {
+        const { result } = uses[i] as { result?: unknown }
+        yield { type: 'user', message: { role: 'user', content: [block] }, parent_tool_use_id: null, ...(result ? { tool_use_result: result } : {}) }
+      }
     }
     if (config) await config.instance.close()
     const session = options.resume ?? `session-${++sessions}`
@@ -162,6 +230,7 @@ export class FakeAgentSdk {
       result: reply.text ?? '',
       stop_reason: 'end_turn',
       session_id: session,
+      duration_ms: 1000,
       total_cost_usd: 0.01 * this.calls.length,
       usage: { input_tokens: 10, cache_creation_input_tokens: 20, cache_read_input_tokens: 30, output_tokens: 40 },
     }

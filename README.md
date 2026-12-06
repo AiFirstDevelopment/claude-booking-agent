@@ -19,7 +19,8 @@ npm test
 
 `npm test` never calls Claude: a scripted stand-in for the Messages API (`test/fake-claude.ts`) answers instead, and
 checks every request the agent sends. From step 14, a stand-in for the Claude Agent SDK (`test/fake-agent-sdk.ts`)
-calls the agent's tools over MCP the way Claude Code would, and from step 16 runs its hooks around each call.
+calls the agent's tools over MCP the way Claude Code would, from step 16 runs its hooks around each call, and from
+step 19 runs the subagents the coordinator starts, each with only its own tools.
 
 To chat with the agent, it needs your Anthropic API key, created in the
 [Claude Console](https://console.anthropic.com/settings/keys) under API keys. This asks for it without showing it, and
@@ -144,6 +145,65 @@ account rather than to whatever email is typed into it; Claude Code's sessions k
 another host); rate limits for each visitor and each address; and a cap on what the API key may spend in a day. Each reply also starts its own Claude Code process on the server, which sets how many chats one computer can
 answer at once.
 
+## A coordinator and its subagents
+
+From step 19, `BOOKING_AGENT=team npm start` runs the same chat with a coordinator and two subagents
+(`CoordinatorAgent` in `src/agent.ts`); `npm start` stays on the single agent, which is the right design for this
+studio's chat. Anthropic's docs give three reasons to keep work in the main conversation: it needs frequent
+back-and-forth, its phases share a lot of context, or latency matters. A booking chat has all three. This step shows
+how a team works and what it costs, measured on the same cases as the single agent (below).
+
+A subagent is a separate agent the main one starts for one task, with its own system prompt, its own tools and its own
+context; only its final message comes back. They are defined in `query()`'s `agents` option (`studioAgents`), and Claude
+starts one through Claude Code's built-in `Agent` tool, the coordinator's only built-in tool (`tools: ['Agent']`):
+
+- `class-finder` may only call `search_classes`: it searches every date a question covers and sends back at most five
+  classes with their places left;
+- `bookings` may only call `find_member`, `book_class` and `cancel_booking`: it does only what the task says the member
+  asked for and confirmed, and ends with a fixed report.
+
+The coordinator keeps `hand_off`. Listing a tool in a definition's `tools` doesn't approve it, so `allowedTools` still
+names `Agent` and the five tools. A subagent gets none of the chat and no system prompt but its own, so each
+definition's prompt carries the studio's date and time (the definitions are built for each reply), and the coordinator's
+prompt (`coordinatorPrompt`) says that every task must name the member's email, the class or booking ids and what the
+member confirmed. It also says when not to start one: answer from the chat when it can, and never to check another
+subagent's work.
+
+What isn't separate is the studio: every agent calls the one MCP server inside this program, so step 8's member, found
+by the `bookings` subagent, stays the chat's member for every later subagent. That is the server's state, not a
+context. Step 16's facts go once to each context, keyed by the hook input's `agent_id` (set when a hook fires inside a
+subagent).
+
+Subagents inherit the main conversation's tools, so the coordinator can't be left without the studio's tools in
+config: taking them from it would take them from the subagents too. A `PreToolUse` hook refuses the four tools the
+subagents use when `agent_id` is absent, on the coordinator's own thread (`studioOptions(..., { coordinator: true })`).
+The rest is set for the team only, as Claude Code's environment (`TEAM_ENV`) and options:
+
+- `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`: Claude waits for each subagent inside the member's reply;
+- `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS=1`: only the studio's two agents exist;
+- `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1`: a subagent can't start another;
+- `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=2`: at most two at once;
+- `CLAUDE_CODE_SUBAGENT_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` and `CLAUDE_CODE_EFFORT_LEVEL`: every agent runs on
+  the chat's model and effort, whatever model or effort Claude names on an `Agent` call;
+- `disallowedTools: ['Agent(fork)']`: a fork copies the coordinator's whole tool pool and runs as a subagent, so the
+  hook would let it book;
+- `maxBudgetUsd`: one reply may spend at most `MAX_REPLY_USD` ($0.50), subagents included, before the chat goes to the
+  front desk, as step 3's turn limit does.
+
+The `env` option replaces Claude Code's environment rather than adding to it, so it starts from `process.env`.
+After each reply, the team prints the subagents it started and what the reply cost: the result's `total_cost_usd` less
+the previous one's, since on a resumed session it is the session's running total. A result's `usage` counts only the
+coordinator's own requests; its cost counts every agent's.
+
+```bash
+BOOKING_AGENT=team npm start
+```
+
+`npm run eval -- --agent team` runs the eval's cases through the team. Two cases were added for it: `week-search`
+(which pilates classes this week still have places, then book the last one: seven days of searches) and
+`identity-across-replies` (the email in the first message, the booking two replies later). The table also counts the
+subagents started, the seconds a chat and the cost a chat.
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -193,6 +253,7 @@ returns to the finished agent.
 | 16 | Hooks: a late cancellation denied by a `PreToolUse` hook before the tool runs, a search trimmed by a `PostToolUse` hook, and the member's facts sent with the results as `additionalContext` | [Hooks in the SDK](https://code.claude.com/docs/en/agent-sdk/hooks), [Hooks reference](https://code.claude.com/docs/en/hooks), [Permissions](https://code.claude.com/docs/en/agent-sdk/permissions) |
 | 17 | The live eval: ten member conversations through the SDK agent, each scored in code from the studio's bookings, credits and hand-offs, the results committed in `evals/` | [Define success criteria and build evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests), [Track cost and usage](https://code.claude.com/docs/en/agent-sdk/cost-tracking) |
 | 18 | On the studio's website: a chat box on the studio's page, each browser with its own agent, all on one studio | [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview), [Sessions](https://code.claude.com/docs/en/agent-sdk/sessions), [Hosting the Agent SDK](https://code.claude.com/docs/en/agent-sdk/hosting) |
+| 19 | A coordinator and its subagents: a class finder that can only search and a bookings agent that can only act on one member's account, behind `BOOKING_AGENT=team` | [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents), [Create custom subagents](https://code.claude.com/docs/en/sub-agents), [TypeScript reference](https://code.claude.com/docs/en/agent-sdk/typescript), [Prompting Claude Opus 5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5), [Environment variables](https://code.claude.com/docs/en/env-vars) |
 
 ## License
 

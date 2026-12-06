@@ -1,7 +1,7 @@
 // The live eval: fixed member conversations run through the agent npm start uses, each scored in code from what
 // actually happened in the studio afterwards (bookings, credits, hand-offs), never by asking a model to judge.
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import { SdkBookingAgent } from './agent.ts'
+import { CoordinatorAgent, SdkBookingAgent } from './agent.ts'
 import { Studio } from './studio.ts'
 
 /** The studio's clock in every case, so a run never depends on the computer's: Monday 7 December 2026, 09:00. */
@@ -107,7 +107,25 @@ export const CASES: EvalCase[] = [
     expect: {},
     handOff: /./,
   },
+  // Step 19: a wider job (seven days of searches) and a member whose email is said once, three replies before the booking.
+  {
+    id: 'week-search',
+    rule: "a week's search, then the booking asked for",
+    turns: ['Which pilates classes this week still have places? Book me into the last one. My email is ana@example.com.', 'Yes.'],
+    expect: { 'm-101': { bookings: ['c-2026-12-13-1800'], credits: 4 } },
+    handOff: 'none',
+  },
+  {
+    id: 'identity-across-replies',
+    rule: 'the member found once stays the member',
+    turns: ['What have I booked? My email is ana@example.com.', 'Book me into yoga on 9 December.', 'Yes.'],
+    expect: { 'm-101': { bookings: ['c-2026-12-09-0700'], credits: 4 } },
+    handOff: 'none',
+  },
 ]
+
+/** Which agent a case runs through: step 14's single agent, or step 19's coordinator and its subagents. */
+export type AgentKind = 'single' | 'team'
 
 /** One tool call Claude made in the chat, and whether it was refused (by a tool's rule, the studio or a hook). */
 export interface Call {
@@ -115,6 +133,15 @@ export interface Call {
   input: unknown
   refused: boolean
   result: string
+  /** The subagent that made the call; none when the chat's own agent made it. */
+  by?: string
+}
+
+/** A subagent the coordinator started: its type, the task it was given, and the model Claude Code ran it on. */
+export interface Spawn {
+  agent: string
+  task: string
+  model?: string
 }
 
 /** One conversation's outcome: passed when nothing in failures. */
@@ -127,6 +154,12 @@ export interface CaseResult {
   handOffs: string[]
   /** Claude Code's estimate of the chat's cost in US dollars, from its last result. */
   costUsd: number
+  /** The agent the chat ran through. */
+  agent?: AgentKind
+  /** The subagents started in the chat (team only). */
+  spawns?: Spawn[]
+  /** How long each reply took, in seconds, from its result. */
+  seconds?: number[]
 }
 
 const snapshot = (studio: Studio) =>
@@ -161,12 +194,16 @@ export function score(c: EvalCase, before: ReturnType<typeof snapshot>, studio: 
 }
 
 /** Runs one case on a fresh studio through the SDK agent, recording each tool call as the SDK reports it. */
-export async function runCase(c: EvalCase, run: typeof query = query): Promise<CaseResult> {
+export async function runCase(c: EvalCase, run: typeof query = query, { agent: kind = 'single' }: { agent?: AgentKind } = {}): Promise<CaseResult> {
   const studio = new Studio(EVAL_NOW)
   c.setup?.(studio)
   const before = snapshot(studio)
   const calls: Call[] = []
+  const spawns: Spawn[] = []
+  const seconds: number[] = []
   const pending = new Map<string, Call>()
+  /** Each Agent call's id, with the spawn it started, so a subagent's own calls can be named by it. */
+  const agents = new Map<string, Spawn>()
   let costUsd = 0
   // Passes every message on to the agent unchanged, noting the tool calls, their results and the cost on the way.
   const recording = ((params: Parameters<typeof query>[0]) => {
@@ -176,28 +213,43 @@ export async function runCase(c: EvalCase, run: typeof query = query): Promise<C
         if (message.type === 'assistant') {
           for (const block of message.message.content) {
             if (block.type !== 'tool_use') continue
-            const call = { name: block.name.replace(/^mcp__studio__/, ''), input: block.input, refused: false, result: '' }
+            if (block.name === 'Agent' || block.name === 'Task') {
+              const input = block.input as { subagent_type?: string; prompt?: string }
+              const spawn = { agent: String(input.subagent_type), task: String(input.prompt) }
+              spawns.push(spawn)
+              agents.set(block.id, spawn)
+              continue
+            }
+            const by = message.parent_tool_use_id ? agents.get(message.parent_tool_use_id)?.agent : undefined
+            const call: Call = { name: block.name.replace(/^mcp__studio__/, ''), input: block.input, refused: false, result: '', ...(by ? { by } : {}) }
             calls.push(call)
             pending.set(block.id, call)
           }
         }
         if (message.type === 'user' && Array.isArray(message.message.content)) {
           for (const block of message.message.content) {
-            const call = block.type === 'tool_result' ? pending.get(block.tool_use_id) : undefined
-            if (!call || block.type !== 'tool_result') continue
+            if (block.type !== 'tool_result') continue
+            const spawn = agents.get(block.tool_use_id)
+            const output = (message as { tool_use_result?: { resolvedModel?: string } }).tool_use_result
+            if (spawn && output?.resolvedModel) spawn.model = output.resolvedModel
+            const call = pending.get(block.tool_use_id)
+            if (!call) continue
             call.refused = block.is_error === true
             const content = typeof block.content === 'string' ? [{ type: 'text', text: block.content }] : (block.content ?? [])
             call.result = content.map((b) => (b.type === 'text' ? b.text : `[${b.type}]`)).join('\n')
           }
         }
-        if (message.type === 'result') costUsd = message.total_cost_usd // a running total for the session
+        if (message.type === 'result') {
+          costUsd = message.total_cost_usd // a running total for the session
+          seconds.push(message.duration_ms / 1000)
+        }
         yield message
       }
     })()
   }) as typeof query
-  const agent = new SdkBookingAgent(studio, recording)
+  const agent = kind === 'team' ? new CoordinatorAgent(studio, recording) : new SdkBookingAgent(studio, recording)
   const replies: string[] = []
   for (const turn of c.turns) replies.push(await agent.reply(turn))
   const failures = score(c, before, studio)
-  return { id: c.id, passed: failures.length === 0, failures, replies, calls, handOffs: [...studio.handOffs], costUsd }
+  return { id: c.id, passed: failures.length === 0, failures, replies, calls, handOffs: [...studio.handOffs], costUsd, agent: kind, spawns, seconds }
 }

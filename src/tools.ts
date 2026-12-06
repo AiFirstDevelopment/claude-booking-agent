@@ -99,8 +99,11 @@ export const tools: Anthropic.Tool[] = [
 /** What the code knows about one chat: the member find_member matched first. The chat stays with that member. */
 export interface Chat {
   memberId?: string
-  /** The member's facts as the SDK agent's hook last gave them to Claude. */
-  factsSent?: string
+  /**
+   * The member's facts as the SDK agent's hook last gave them to Claude, for each context that has seen them: 'main'
+   * for the chat itself, and a subagent's agent_id for each subagent, which starts with a context of its own.
+   */
+  factsSent?: Record<string, string>
 }
 
 /**
@@ -263,9 +266,28 @@ type Hooks = Partial<Record<HookEvent, HookCallbackMatcher[]>>
  * - after any studio tool, step 11's facts about the member go to Claude with the result, once found and after each
  *   change to them.
  */
-function studioHooks(studio: Studio, chat: Chat): Hooks {
+function studioHooks(studio: Studio, chat: Chat, coordinator = false): Hooks {
   return {
     PreToolUse: [
+      // Step 19: the coordinator talks to the member and delegates. Its subagents inherit the studio's tools from it,
+      // so the coordinator can't be left without them in config: this hook refuses them on the chat's own thread
+      // (no agent_id), and lets a subagent's call (agent_id set) through. hand_off stays the coordinator's own.
+      ...(coordinator
+        ? [
+            {
+              matcher: `mcp__studio__(${DELEGATED.join('|')})`,
+              onFailure: 'block' as const,
+              hooks: [
+                async (input: { agent_id?: string; tool_name?: string }) => {
+                  if (input.agent_id) return {}
+                  const name = String(input.tool_name).replace(/^mcp__studio__/, '')
+                  const reason = `Not allowed: the booking assistant doesn't call ${name} itself. Give the task to ${name === 'search_classes' ? 'class-finder' : 'bookings'}.`
+                  return { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: reason } }
+                },
+              ],
+            },
+          ]
+        : []),
       {
         matcher: 'mcp__studio__cancel_booking',
         onFailure: 'block',
@@ -302,15 +324,19 @@ function studioHooks(studio: Studio, chat: Chat): Hooks {
       {
         matcher: 'mcp__studio__.*',
         hooks: [
-          async () => {
+          async (input) => {
             let facts: string | undefined
             try {
               facts = memberFacts(studio, chat)
             } catch {
               return {} // The back office did not answer; the facts go with the next result instead.
             }
-            if (!facts || facts === chat.factsSent) return {}
-            chat.factsSent = facts
+            // Each context gets the facts once: a subagent (agent_id set) starts fresh, so it has not seen what the
+            // chat's own context was given.
+            const context = (input as { agent_id?: string }).agent_id ?? 'main'
+            chat.factsSent ??= {}
+            if (!facts || facts === chat.factsSent[context]) return {}
+            chat.factsSent[context] = facts
             return { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: facts } }
           },
         ],
@@ -322,7 +348,11 @@ function studioHooks(studio: Studio, chat: Chat): Hooks {
 /**
  * What the SDK agent passes to query() for the studio: its MCP server and the hooks around its tools, always together.
  * The server leaves step 9's and step 10's rules to the hooks, so on its own it would cancel a class an hour away.
+ * With coordinator, the chat's own thread is also refused the four tools its subagents use (step 19).
  */
-export function studioOptions(studio: Studio, chat: Chat) {
-  return { mcpServers: { studio: studioServer(studio, chat) }, hooks: studioHooks(studio, chat) }
+export function studioOptions(studio: Studio, chat: Chat, { coordinator = false } = {}) {
+  return { mcpServers: { studio: studioServer(studio, chat) }, hooks: studioHooks(studio, chat, coordinator) }
 }
+
+/** The four studio tools a coordinator hands to its subagents rather than calling itself (step 19). */
+export const DELEGATED = ['search_classes', 'find_member', 'book_class', 'cancel_booking']

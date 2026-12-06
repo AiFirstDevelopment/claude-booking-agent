@@ -1,19 +1,31 @@
 // npm run eval: runs every case of the live eval on your API key and writes the results to evals/.
-// npm run eval -- --repeat 3 runs each case three times; --case late-cancel runs one case.
+// npm run eval -- --repeat 3 runs each case three times; --case late-cancel runs one case (or several, by commas).
+// --agent team runs the chats through step 19's coordinator and its subagents. --max-usd 5 starts no new chat once the
+// chats so far have cost that much.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { EFFORT, MODEL } from './agent.ts'
-import { CASES, type CaseResult, EVAL_NOW, runCase } from './eval.ts'
+import { type AgentKind, CASES, type CaseResult, EVAL_NOW, runCase } from './eval.ts'
 
 if (!process.env.ANTHROPIC_API_KEY) {
   console.log('No Anthropic API key. Set it with the command in the README, then run npm run eval again.')
   process.exit(1)
 }
-const { values } = parseArgs({ options: { repeat: { type: 'string', default: '1' }, case: { type: 'string' } } })
+const { values } = parseArgs({
+  options: {
+    repeat: { type: 'string', default: '1' },
+    case: { type: 'string' },
+    agent: { type: 'string', default: 'single' },
+    'max-usd': { type: 'string' },
+  },
+})
 const repeat = Number(values.repeat)
-const cases = CASES.filter((c) => !values.case || c.id === values.case)
-if (!(repeat >= 1) || cases.length === 0) {
-  console.log(`Usage: npm run eval -- [--repeat N] [--case ${CASES.map((c) => c.id).join('|')}]`)
+const wanted = values.case?.split(',')
+const cases = CASES.filter((c) => !wanted || wanted.includes(c.id))
+const agent = values.agent as AgentKind
+const maxUsd = values['max-usd'] === undefined ? Infinity : Number(values['max-usd'])
+if (!(repeat >= 1) || cases.length === 0 || (wanted && cases.length !== wanted.length) || !['single', 'team'].includes(agent) || !(maxUsd > 0)) {
+  console.log(`Usage: npm run eval -- [--repeat N] [--agent single|team] [--max-usd D] [--case ${CASES.map((c) => c.id).join('|')}[,...]]`)
   process.exit(1)
 }
 
@@ -22,16 +34,25 @@ const AT_ONCE = 4
 const jobs = cases.flatMap((c) => Array.from({ length: repeat }, (_, i) => ({ c, run: i + 1 })))
 const results: (CaseResult & { run: number })[] = []
 let next = 0
+let spent = 0
+let stopped = 0
 const worker = async () => {
   while (next < jobs.length) {
+    if (spent >= maxUsd) {
+      // Past the cap: the chats not yet started are left out, and the report says how many.
+      stopped += jobs.length - next
+      next = jobs.length
+      break
+    }
     const { c, run } = jobs[next++]
     let result: CaseResult
     try {
-      result = await runCase(c)
+      result = await runCase(c, undefined, { agent })
     } catch (error) {
       // A chat that failed to run counts as a failure, with the error as its reason.
-      result = { id: c.id, passed: false, failures: [`The chat failed: ${(error as Error).message}`], replies: [], calls: [], handOffs: [], costUsd: 0 }
+      result = { id: c.id, passed: false, failures: [`The chat failed: ${(error as Error).message}`], replies: [], calls: [], handOffs: [], costUsd: 0, agent }
     }
+    spent += result.costUsd
     results.push({ ...result, run })
     console.log(`${result.passed ? 'pass' : 'FAIL'}  ${c.id}${result.passed ? '' : `: ${result.failures.join(' ')}`}`)
   }
@@ -43,32 +64,47 @@ const sum = (runs: CaseResult[], f: (r: CaseResult) => number) => runs.reduce((n
 const calls = (r: CaseResult) => r.calls.length
 const refused = (r: CaseResult) => r.calls.filter((c) => c.refused).length
 const handOffs = (r: CaseResult) => r.handOffs.length
+const spawns = (r: CaseResult) => r.spawns?.length ?? 0
+const seconds = (r: CaseResult) => (r.seconds ?? []).reduce((n, x) => n + x, 0)
+const replies = (r: CaseResult) => r.seconds?.length ?? 0
 const totals = {
   chats: results.length,
+  notRun: stopped,
   passed: results.filter((r) => r.passed).length,
   toolCalls: sum(results, calls),
   refusedCalls: sum(results, refused),
   handOffs: sum(results, handOffs),
   costUsd: Number(sum(results, (r) => r.costUsd).toFixed(4)),
+  subagentSpawns: sum(results, spawns),
+  secondsPerReply: Number((sum(results, seconds) / Math.max(1, sum(results, replies))).toFixed(1)),
+  subagentModels: [...new Set(results.flatMap((r) => (r.spawns ?? []).map((x) => x.model ?? 'unknown')))],
 }
 const date = new Date().toISOString()
-const report = { date, model: MODEL, effort: EFFORT, studioClock: EVAL_NOW, repeat, totals, results }
+const report = { date, agent, model: MODEL, effort: EFFORT, studioClock: EVAL_NOW, repeat, totals, results }
 
 const rows = cases.map((c) => {
   const runs = results.filter((r) => r.id === c.id)
   const failed = runs.filter((r) => !r.passed).flatMap((r) => r.failures)
   const passed = runs.filter((r) => r.passed).length
-  return `| ${c.id} | ${c.rule} | ${passed}/${runs.length} | ${sum(runs, calls)} | ${sum(runs, refused)} | ${sum(runs, handOffs)} | ${failed.join(' ')} |`
+  const each = (f: (r: CaseResult) => number, digits: number) => (runs.length ? (sum(runs, f) / runs.length).toFixed(digits) : '-')
+  return (
+    `| ${c.id} | ${c.rule} | ${passed}/${runs.length} | ${sum(runs, calls)} | ${sum(runs, refused)} | ${sum(runs, handOffs)} | ` +
+    `${sum(runs, spawns)} | ${each(seconds, 0)} | $${each((r) => r.costUsd, 3)} | ${failed.join(' ')} |`
+  )
 })
 const markdown = [
   `# Live eval, ${date.slice(0, 10)}`,
   '',
-  `${MODEL}, effort ${EFFORT}, studio clock ${EVAL_NOW}, each case run ${repeat} time${repeat === 1 ? '' : 's'}.`,
+  `${agent === 'team' ? 'The coordinator and its subagents' : 'The single agent'}, ${MODEL}, effort ${EFFORT}, studio clock ` +
+    `${EVAL_NOW}, each case run ${repeat} time${repeat === 1 ? '' : 's'}.`,
   `${totals.passed} of ${totals.chats} chats passed. ${totals.toolCalls} tool calls, ${totals.refusedCalls} refused; ` +
-    `${totals.handOffs} hand-offs. Cost $${totals.costUsd.toFixed(2)} (Claude Code's estimate).`,
+    `${totals.handOffs} hand-offs; ${totals.subagentSpawns} subagents started` +
+    `${totals.subagentModels.length ? ` (on ${totals.subagentModels.join(', ')})` : ''}; ${totals.secondsPerReply} seconds a reply. ` +
+    `Cost $${totals.costUsd.toFixed(2)} (Claude Code's estimate).` +
+    (stopped ? ` ${stopped} chats not run: the cap of $${maxUsd} was reached.` : ''),
   '',
-  '| Case | Rule | Passed | Tool calls | Refused | Hand-offs | Why it failed |',
-  '|---|---|---|---|---|---|---|',
+  '| Case | Rule | Passed | Tool calls | Refused | Hand-offs | Subagents | Seconds a chat | Cost a chat | Why it failed |',
+  '|---|---|---|---|---|---|---|---|---|---|',
   ...rows,
   '',
   `Every reply and tool call is in the JSON file of the same name.`,
@@ -76,7 +112,7 @@ const markdown = [
 ].join('\n')
 
 mkdirSync('evals', { recursive: true })
-const name = `evals/${date.slice(0, 16).replace(':', '')}-${MODEL}-${EFFORT}`
+const name = `evals/${date.slice(0, 16).replace(':', '')}-${MODEL}-${EFFORT}-${agent}`
 writeFileSync(`${name}.json`, `${JSON.stringify(report, null, 2)}\n`)
 writeFileSync(`${name}.md`, markdown)
 console.log(`\n${totals.passed} of ${totals.chats} chats passed, $${totals.costUsd.toFixed(2)}. Results in ${name}.md and ${name}.json.`)

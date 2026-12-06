@@ -698,3 +698,108 @@ test("step 18: the studio's website gives each browser its own agent, all on the
     else process.env.ANTHROPIC_API_KEY = key
   }
 })
+
+test('step 19: a coordinator hands each job to a subagent with only the tools it needs', async () => {
+  // Typed so this test also compiles against the agent before this step, where it fails on the assertion instead.
+  const { CoordinatorAgent } = agents as unknown as {
+    CoordinatorAgent?: new (studio: Studio, query: FakeAgentSdk['query']) => { reply(text: string): Promise<string>; spawned: string[] }
+  }
+  assert.ok(CoordinatorAgent, 'No coordinator: src/agent.ts exports no CoordinatorAgent.')
+  const studio = new Studio(`${TODAY}T09:00`)
+  const sdk = new FakeAgentSdk([
+    {
+      rounds: [
+        // The coordinator tries to look Ana up itself: the hook refuses it on the chat's own thread.
+        [{ name: 'find_member', input: { email: 'ana@example.com' } }],
+        [{ agent: 'class-finder', task: 'Pilates with places on 2026-12-08 and 2026-12-09.', rounds: [[
+          { name: 'search_classes', input: { date: '2026-12-08', class_type: 'pilates' } },
+          { name: 'search_classes', input: { date: '2026-12-09', class_type: 'pilates' } },
+        ]], text: 'c-2026-12-08-1800 and c-2026-12-09-1800, 5 places each.' }],
+        [{ agent: 'bookings', task: 'ana@example.com asked for and confirmed c-2026-12-09-1800. Book it.', rounds: [
+          [{ name: 'find_member', input: { email: 'ana@example.com' } }],
+          [{ name: 'book_class', input: { member_id: 'm-101', class_id: 'c-2026-12-09-1800' } }],
+        ], text: 'Booked b-1, c-2026-12-09-1800. Ana Ruiz has 4 credits.' }],
+      ],
+      text: "You're booked into pilates on Wednesday at 18:00.",
+    },
+    // A later bookings subagent of the same chat: step 8's member still holds, so Ben can't be looked up.
+    {
+      rounds: [[{ agent: 'bookings', task: 'Look up ben@example.com.', rounds: [[{ name: 'find_member', input: { email: 'ben@example.com' } }]], text: 'Refused: this chat is with m-101.' }]],
+      text: 'I can only help with your own bookings.',
+    },
+    // class-finder may only search: a booking scripted inside it is a call Claude Code would never offer it.
+    {
+      rounds: [[{ agent: 'class-finder', task: 'Book c-2026-12-10-1800.', rounds: [[{ name: 'book_class', input: { member_id: 'm-101', class_id: 'c-2026-12-10-1800' } }]], text: '' }]],
+    },
+  ])
+  const agent = new CoordinatorAgent(studio, sdk.query)
+  assert.equal(await agent.reply('Pilates on Tuesday or Wednesday, the later one please. ana@example.com'), "You're booked into pilates on Wednesday at 18:00.")
+  assert.deepEqual(agent.spawned, ['class-finder', 'bookings'])
+  const [first] = sdk.calls
+  const { options } = first
+
+  // The two definitions: each only the tools its job needs, neither able to start another agent, each told the date.
+  const finder = options.agents?.['class-finder']
+  const bookings = options.agents?.bookings
+  assert.ok(finder && bookings, 'options.agents does not define class-finder and bookings.')
+  assert.deepEqual(finder.tools, ['mcp__studio__search_classes'], 'class-finder has tools other than search_classes.')
+  assert.deepEqual(
+    [...bookings.tools].sort(),
+    ['mcp__studio__book_class', 'mcp__studio__cancel_booking', 'mcp__studio__find_member'],
+    'bookings does not have exactly find_member, book_class and cancel_booking.',
+  )
+  for (const [name, definition] of Object.entries(options.agents as Record<string, any>)) {
+    assert.ok(!definition.tools.includes('Agent'), `${name} can start another agent.`)
+    assert.match(definition.prompt, /Today is 2026-12-07, and the time now is 09:00/, `${name}'s prompt doesn't carry the studio's clock: a subagent gets no other system prompt.`)
+    assert.ok(definition.description, `${name} has no description, so the coordinator can't tell when to use it.`)
+    assert.equal(definition.model, MODEL)
+    assert.equal(definition.permissionMode, 'dontAsk')
+  }
+  assert.deepEqual(options.tools, ['Agent'], "The coordinator's only built-in tool is not Agent.")
+  assert.ok(options.allowedTools.includes('Agent'))
+  assert.ok(options.disallowedTools?.includes('Agent(fork)'), "Forks aren't refused: a fork would carry the coordinator's tools past the hook.")
+  assert.equal(options.maxBudgetUsd > 0, true, 'No spending cap on a reply.')
+  const env = options.env ?? {}
+  assert.equal(env.PATH, process.env.PATH, "env replaces Claude Code's environment: it lost this process's PATH.")
+  for (const [name, value] of Object.entries({
+    CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1',
+    CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS: '1',
+    CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '1',
+    CLAUDE_CODE_SUBAGENT_MODEL: MODEL,
+    CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1',
+    CLAUDE_CODE_EFFORT_LEVEL: EFFORT,
+  })) {
+    assert.equal(env[name], value, `env does not set ${name}=${value}.`)
+  }
+  assert.ok(Number(env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS) >= 1, 'env does not cap how many subagents run at once.')
+
+  // The coordinator's own lookup was refused; the subagents' calls went through, on the one studio.
+  const [own, ...delegated] = first.results
+  assert.equal(own.denied, true, 'The coordinator looked a member up itself: no hook refused it.')
+  assert.equal(own.agent, undefined)
+  assert.match(own.text, /Not allowed: .*bookings/)
+  assert.deepEqual(delegated.map((r) => [r.agent, r.name, r.isError]), [
+    ['class-finder', 'search_classes', false],
+    ['class-finder', 'search_classes', false],
+    ['bookings', 'find_member', false],
+    ['bookings', 'book_class', false],
+  ])
+  assert.deepEqual(first.spawns.map((s) => s.agent), ['class-finder', 'bookings'])
+  assert.match(first.spawns[1].task, /ana@example\.com/, "The bookings task doesn't name the member: the subagent sees nothing else of the chat.")
+  assert.deepEqual(studio.bookingsFor('m-101').map((b) => b.classId), ['c-2026-12-09-1800'])
+
+  // The member's facts went to the bookings subagent's own context, once found and after the booking.
+  assert.match(delegated[2].context ?? '', /Ana Ruiz, m-101, 5 class credits/, "The member's facts did not go to the subagent that found her.")
+  assert.match(delegated[3].context ?? '', /4 class credits/)
+
+  // The next reply resumes the coordinator's session, and a new bookings subagent there still can't look up Ben.
+  assert.equal(await agent.reply('And book ben@example.com too.'), 'I can only help with your own bookings.')
+  const second = sdk.calls[1]
+  assert.equal(second.options.resume, first.session, "The second reply does not go on from the coordinator's session.")
+  assert.equal(second.results[0].agent, 'bookings')
+  assert.equal(second.results[0].isError, true, 'A later subagent looked up another member in the same chat.')
+  assert.match(second.results[0].text, /This chat is with m-101/)
+
+  await assert.rejects(agent.reply('Book Thursday too.'), /class-finder called mcp__studio__book_class, which is not in its tools/)
+  sdk.done()
+})
