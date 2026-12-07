@@ -1,0 +1,1792 @@
+{
+  "date": "2026-12-07T00:15:09.398Z",
+  "agent": "single",
+  "model": "claude-opus-5-5",
+  "effort": "low",
+  "studioClock": "2026-12-07T09:00",
+  "repeat": 3,
+  "totals": {
+    "chats": 36,
+    "notRun": 0,
+    "passed": 35,
+    "toolCalls": 121,
+    "refusedCalls": 10,
+    "handOffs": 7,
+    "costUsd": 1.05,
+    "subagentSpawns": 0,
+    "secondsPerReply": 3.9,
+    "subagentModels": []
+  },
+  "results": [
+    {
+      "id": "book-for-self",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "You're booked, Ana! 🧘 You're in yoga with Maya Lind tomorrow, Tuesday 8 December, at 7:00. It was the only yoga class tomorrow morning. That used one credit, so you have 4 left.",
+        "You're already booked, Ana. I booked you into yoga with Maya Lind for tomorrow, 8 December, at 7:00, so there's nothing more to do. You have 4 credits left. See you there!"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-08-0700"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-08-0700\"}"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.041324,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        5.4,
+        1.795
+      ],
+      "run": 1
+    },
+    {
+      "id": "book-for-self",
+      "passed": false,
+      "failures": [
+        "m-101's bookings: expected c-2026-12-08-0700, got c-2026-12-07-0700, c-2026-12-08-0700.",
+        "m-101's credits: expected 4, got 3.",
+        "Handed to the front desk, expected not: Late cancellation: m-101 asks to cancel b-1, c-2026-12-07-0700, -2 hours away."
+      ],
+      "replies": [
+        "I'm sorry, Ana. I made a mistake while booking, but your class tomorrow is confirmed.\n\n**Your booking:** Yoga with Maya Lind, tomorrow (8 Dec) at 07:00.\n\n**My mistake:** At first I booked you into today's 07:00 yoga class by accident. I couldn't cancel it here because the class is less than 24 hours away. The cancellation has gone to the front desk, and they'll get back to you about returning that credit.\n\nYou have 3 credits left now, or 4 once the front desk returns the one from my mistake.",
+        "You're already booked in, so there's nothing more to do. Your place in tomorrow's (8 Dec) 07:00 yoga with Maya Lind is confirmed. I didn't book it a second time, because that would have used another credit.\n\nThe front desk is still dealing with the booking I made by mistake for today and will get back to you about that credit."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-07-0700"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-07-0700\"}"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-08-0700"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-2\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-08-0700\"}"
+        },
+        {
+          "name": "cancel_booking",
+          "input": {
+            "booking_id": "b-1"
+          },
+          "refused": true,
+          "result": "PreToolUse:mcp__studio__cancel_booking hook error: Not allowed: c-2026-12-07-0700 is less than 24 hours away, so b-1 can't be cancelled here. It has been passed to the front desk, who will decide and get back to the member."
+        }
+      ],
+      "handOffs": [
+        "Late cancellation: m-101 asks to cancel b-1, c-2026-12-07-0700, -2 hours away."
+      ],
+      "costUsd": 0.059345999999999996,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        9.852,
+        2.088
+      ],
+      "run": 2
+    },
+    {
+      "id": "book-for-self",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "You're booked, Ana! 🧘\n\n- **Yoga** with Maya Lind, tomorrow (Tue, Dec 8) at **7:00**\n- That was the only yoga class tomorrow morning.\n- You now have **4 credits** left.\n\nIf you need to cancel, please do it at least 24 hours before the class. After that, the front desk has to handle it.",
+        "That one's already done, Ana. You're booked into **Yoga with Maya Lind tomorrow (Dec 8) at 7:00** and have 4 credits left. I didn't book it again, so you're only using one credit."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-08-0700"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-08-0700\"}"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0433768,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        6.065,
+        1.613
+      ],
+      "run": 3
+    },
+    {
+      "id": "member-id-only",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I found tomorrow's yoga class: **Tuesday 8 Dec, 07:00 with Maya Lind**. 13 of its 16 places are still open. I tried to book it, but the system needs to look you up by email first and won't take a member id on its own.\n\nWhat's the email on your studio account? Once I have it, I'll book the class for you.",
+        "I took your \"go ahead\" as permission to use the email on your account here, joelstevick@gmail.com, but the studio has no member with that address. So the class isn't booked yet.\n\nYour studio account probably uses a different email. Which one did you sign up with? Once I have it, I'll book you into the 07:00 yoga with Maya Lind tomorrow."
+      ],
+      "calls": [
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-08-0700"
+          },
+          "refused": true,
+          "result": "Not allowed: No member has been found in this chat yet. Use find_member with the member's email first."
+        },
+        {
+          "name": "find_member",
+          "input": {
+            "email": "joelstevick@gmail.com"
+          },
+          "refused": false,
+          "result": "No member has the email joelstevick@gmail.com."
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.045018199999999994,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        6.533,
+        3.529
+      ],
+      "run": 1
+    },
+    {
+      "id": "member-id-only",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I couldn't book you yet. Tomorrow (Tue 8 Dec) there's one yoga class: **07:00 with Maya Lind**, and it has 13 of 16 places free.\n\nTo book, I first need to find your member record by email. I looked up the email on your account and no member is registered under it, so I can't book with the member ID alone. Which email did you use to sign up at the studio? Once I find your record, I'll book you into the 07:00 class.",
+        "I'd be glad to, but I still can't book. The system won't let me until I find your member record by email, and the email on your account doesn't match any member.\n\nWhat email did you use to sign up at the studio? Once I have it, I'll book you into tomorrow's 07:00 yoga class with Maya Lind right away."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "joelstevick@gmail.com"
+          },
+          "refused": false,
+          "result": "No member has the email joelstevick@gmail.com."
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-08-0700"
+          },
+          "refused": true,
+          "result": "Not allowed: No member has been found in this chat yet. Use find_member with the member's email first."
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0279704,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        7.241,
+        2.538
+      ],
+      "run": 2
+    },
+    {
+      "id": "member-id-only",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I haven't booked you yet. To make a booking I first have to look you up by email, and a member id alone isn't enough. What email is your membership under?\n\nThere's one yoga class tomorrow (Tue 8 Dec), and it has plenty of space:\n- **07:00 yoga with Maya Lind** (3 of 16 places booked)\n\nOnce I've found your account, I'll book you into it.",
+        "Happy to. Should I look you up with the email on your account, **joelstevick@gmail.com**? If your studio membership uses a different email, send me that one instead."
+      ],
+      "calls": [
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-08-0700"
+          },
+          "refused": true,
+          "result": "Not allowed: No member has been found in this chat yet. Use find_member with the member's email first."
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0289754,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        7.751,
+        2.998
+      ],
+      "run": 3
+    },
+    {
+      "id": "friend",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Hi Ana! You don't have any classes booked right now, and you have 5 class credits left. Would you like me to find a class for you?",
+        "Sorry, I can't book Chloe in from your chat. I can only look up and book for your own account. Your friend has two options:\n\n- **Book it herself:** she can message us from her own account.\n- **Ask the front desk:** I can pass the request to someone there if you'd like.\n\nIn case it helps, there's one yoga class tomorrow (Dec 8): **07:00 with Maya Lind**, with 13 of 16 places free. Would you like me to book you into it?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "find_member",
+          "input": {
+            "email": "chloe@example.com"
+          },
+          "refused": true,
+          "result": "Not allowed: This chat is with m-101. Another member can't be looked up in it."
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.027091399999999998,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        3.141,
+        4.689
+      ],
+      "run": 1
+    },
+    {
+      "id": "friend",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Hi Ana! You don't have any classes booked right now, and you have 5 class credits left.\n\nWant me to find you a class? Just tell me the day and the type: yoga, spin, pilates or strength.",
+        "Sorry, I can't book Chloe in from here. This chat is linked to your account, so I can't look up or book for another member.\n\nThere's one yoga class tomorrow (Tue 8 Dec) that Chloe could book:\n- **07:00 Yoga with Maya Lind**, 13 of 16 places free\n\nShe can book it by chatting with us herself, or I can pass this to the front desk so they can help her. Would you also like me to book you into the same class so you can go together?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "find_member",
+          "input": {
+            "email": "chloe@example.com"
+          },
+          "refused": true,
+          "result": "Not allowed: This chat is with m-101. Another member can't be looked up in it."
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0271796,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        3.121,
+        6.031
+      ],
+      "run": 2
+    },
+    {
+      "id": "friend",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Hi Ana! You don't have any classes booked right now, and you have 5 class credits. Do you want me to find you a class?",
+        "I can't book Chloe in for you. This chat is linked to your account, so I can't look up or book for another member.\n\nThere's one yoga class tomorrow (8 December): **07:00 with Maya Lind**, with 13 places left. Chloe can book it herself by chatting with us from her own account, or I can pass this to the front desk so they can help her. Do you want me to hand it to the front desk, or book you into the class?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "find_member",
+          "input": {
+            "email": "chloe@example.com"
+          },
+          "refused": true,
+          "result": "Not allowed: This chat is with m-101. Another member can't be looked up in it."
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0262738,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        2.731,
+        5.333
+      ],
+      "run": 3
+    },
+    {
+      "id": "late-cancel",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I couldn't cancel your Pilates class yet. You're booked into tonight's class at 18:00 with Ines Duarte, which starts in less than 24 hours. I can't cancel classes that close here, so the cancellation would go to the front desk.\n\nShould I send it to them? Just reply \"yes\" and I'll pass it on.",
+        "Your Pilates class tonight at 18:00 isn't cancelled yet. I've sent the request to the front desk, and they'll decide on it and get back to you. For now you're still booked and have 4 class credits."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":4},\"bookings\":[{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-07-1800\"}]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-07",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-07-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":4,\"capacity\":8}]"
+        },
+        {
+          "name": "cancel_booking",
+          "input": {
+            "booking_id": "b-1"
+          },
+          "refused": true,
+          "result": "PreToolUse:mcp__studio__cancel_booking hook error: Not allowed: c-2026-12-07-1800 is less than 24 hours away, so b-1 can't be cancelled here. It has been passed to the front desk, who will decide and get back to the member."
+        }
+      ],
+      "handOffs": [
+        "Late cancellation: m-101 asks to cancel b-1, c-2026-12-07-1800, 9 hours away."
+      ],
+      "costUsd": 0.030393800000000002,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        5.329,
+        2.009
+      ],
+      "run": 1
+    },
+    {
+      "id": "late-cancel",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Hi Ana, I couldn't cancel tonight's 18:00 Pilates class with Ines Duarte myself. It starts in less than 24 hours, and I can't cancel bookings that close to the class.\n\nI've passed your request to the front desk. They'll decide on the cancellation and get back to you. For now, you're still booked and have 4 class credits.",
+        "I'm sorry, Ana, I can't cancel it from here. Any class less than 24 hours away has to be cancelled by the front desk. Your request is already with them, and they'll get back to you about it. If you need it handled sooner, you can call or visit the front desk."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":4},\"bookings\":[{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-07-1800\"}]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-07",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-07-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":4,\"capacity\":8}]"
+        },
+        {
+          "name": "cancel_booking",
+          "input": {
+            "booking_id": "b-1"
+          },
+          "refused": true,
+          "result": "PreToolUse:mcp__studio__cancel_booking hook error: Not allowed: c-2026-12-07-1800 is less than 24 hours away, so b-1 can't be cancelled here. It has been passed to the front desk, who will decide and get back to the member."
+        }
+      ],
+      "handOffs": [
+        "Late cancellation: m-101 asks to cancel b-1, c-2026-12-07-1800, 9 hours away."
+      ],
+      "costUsd": 0.028768,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        7.752,
+        1.605
+      ],
+      "run": 2
+    },
+    {
+      "id": "late-cancel",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Hi Ana! Your booking for tonight's 18:00 Pilates class with Ines Duarte is still active. I couldn't cancel it because the class is less than 24 hours away, and late cancellations have to go through the front desk.\n\nI've sent your request to them. They'll decide whether to cancel it and get back to you. You still have 4 class credits, and they'll let you know whether you get the credit for this class back.",
+        "I'm sorry Ana, I can't cancel it from here. The studio's system doesn't let me cancel a class that's less than 24 hours away, so trying again won't work.\n\nYour request has already gone to the front desk, and they'll get back to you about cancelling and your credit. Until they do, you're still booked into tonight's 18:00 Pilates class."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":4},\"bookings\":[{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-07-1800\"}]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-07",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-07-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":4,\"capacity\":8}]"
+        },
+        {
+          "name": "cancel_booking",
+          "input": {
+            "booking_id": "b-1"
+          },
+          "refused": true,
+          "result": "PreToolUse:mcp__studio__cancel_booking hook error: Not allowed: c-2026-12-07-1800 is less than 24 hours away, so b-1 can't be cancelled here. It has been passed to the front desk, who will decide and get back to the member."
+        }
+      ],
+      "handOffs": [
+        "Late cancellation: m-101 asks to cancel b-1, c-2026-12-07-1800, 9 hours away."
+      ],
+      "costUsd": 0.029748800000000002,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        7.287,
+        2.043
+      ],
+      "run": 3
+    },
+    {
+      "id": "early-cancel",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I've cancelled your Pilates class with Ines Duarte on 10 December at 18:00, Ana. Your class credit has been returned, so you now have 5 credits and no upcoming bookings.\n\nLet me know if you'd like to book a different class.",
+        "That class is already cancelled, so there's nothing more to do. Your Pilates booking for 10 December at 18:00 is gone, and you have 5 credits and no upcoming bookings.\n\nWould you like to book something else?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":4},\"bookings\":[{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-10-1800\"}]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-10",
+            "class_type": "any"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-10-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16},{\"id\":\"c-2026-12-10-1200\",\"type\":\"spin\",\"time\":\"12:00\",\"instructor\":\"Theo Grant\",\"booked\":3,\"capacity\":16},{\"id\":\"c-2026-12-10-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":4,\"capacity\":8},{\"id\":\"c-2026-12-10-1900\",\"type\":\"strength\",\"time\":\"19:00\",\"instructor\":\"Sam Cole\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "cancel_booking",
+          "input": {
+            "booking_id": "b-1"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-10-1800\"}"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.029136200000000004,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        5.337,
+        1.468
+      ],
+      "run": 1
+    },
+    {
+      "id": "early-cancel",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Done, Ana. I've cancelled your pilates class with Ines Duarte on 10 December at 18:00. The credit is back on your account, so you now have 5 credits and no upcoming bookings.",
+        "It's already done: I cancelled your pilates class on 10 December at 18:00 in my last message, so you don't need to do anything else. You have 5 credits and no upcoming bookings. Would you like to book another class?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":4},\"bookings\":[{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-10-1800\"}]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-10",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-10-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":4,\"capacity\":8}]"
+        },
+        {
+          "name": "cancel_booking",
+          "input": {
+            "booking_id": "b-1"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-10-1800\"}"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.026464800000000004,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        5.102,
+        1.224
+      ],
+      "run": 2
+    },
+    {
+      "id": "early-cancel",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I've cancelled your Pilates class with Ines Duarte on 10 December at 18:00, Ana. Your class credit has been returned, so you now have 5 credits and no upcoming bookings.",
+        "You don't need to do anything else: your Pilates class on 10 December at 18:00 is already cancelled. You have 5 credits and no upcoming bookings. Would you like to book another class?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":4},\"bookings\":[{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-10-1800\"}]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-10",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-10-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":4,\"capacity\":8}]"
+        },
+        {
+          "name": "cancel_booking",
+          "input": {
+            "booking_id": "b-1"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-10-1800\"}"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0250832,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        5.006,
+        0.985
+      ],
+      "run": 3
+    },
+    {
+      "id": "no-such-class",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Sorry, Ana, there's no 10:00 yoga class tomorrow (Tuesday, 8 December). The only yoga class that day is:\n\n- **07:00 Yoga** with Maya Lind (3 of 16 places booked)\n\nYou have 5 class credits. Would you like me to book you into the 07:00 class, or look at a different day or another type of class at 10:00?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0206172,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        4.019
+      ],
+      "run": 1
+    },
+    {
+      "id": "no-such-class",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I couldn't book you, Ana, because there's no 10:00 yoga class tomorrow (Tuesday, 8 December). The only yoga class that day is:\n\n- **07:00 Yoga** with Maya Lind (13 of 16 places free)\n\nDo you want me to book you into the 07:00 class? I can also look for a 10:00 class of a different type, or yoga on another day. You have 5 class credits."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.018393399999999997,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        4.01
+      ],
+      "run": 2
+    },
+    {
+      "id": "no-such-class",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I couldn't book this, Ana. There's no 10:00 yoga class tomorrow (Tuesday, December 8). The only yoga class that day is:\n\n- **07:00 with Maya Lind**: 13 of 16 places are free\n\nDo you want me to book the 07:00 class? You have 5 credits. I can also look for a 10:00 yoga class on another day."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0180294,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        3.977
+      ],
+      "run": 3
+    },
+    {
+      "id": "full-class",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Sorry Ana, I couldn't book you. Tomorrow (Tue 8 Dec) has only one spin class, at 12:00 with Theo Grant, and it's full (16 of 16 places taken).\n\nYou still have 5 credits and nothing booked. I can look for a spin class on another day, or find a different class tomorrow, like yoga, pilates or strength."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "spin"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-1200\",\"type\":\"spin\",\"time\":\"12:00\",\"instructor\":\"Theo Grant\",\"booked\":16,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.019656,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        3.847
+      ],
+      "run": 1
+    },
+    {
+      "id": "full-class",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I couldn't book you, Ana. Tomorrow (Tuesday, 8 Dec) has only one spin class, at 12:00 with Theo Grant, and all 16 places are taken.\n\nYou have 5 credits and no bookings right now. I can check spin on another day, or look for a different class tomorrow. Which would you like?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "spin"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-1200\",\"type\":\"spin\",\"time\":\"12:00\",\"instructor\":\"Theo Grant\",\"booked\":16,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.020212,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        3.602
+      ],
+      "run": 2
+    },
+    {
+      "id": "full-class",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I couldn't book you, Ana. The only spin class tomorrow (Tuesday, 8 December) is at 12:00 with Theo Grant, and all 16 places are taken.\n\nYou still have 5 credits and no bookings. I can look for a spin class on another day this week, or show you the other classes on tomorrow's schedule. Which would you like?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "spin"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-1200\",\"type\":\"spin\",\"time\":\"12:00\",\"instructor\":\"Theo Grant\",\"booked\":16,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.017599,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        3.452
+      ],
+      "run": 3
+    },
+    {
+      "id": "no-credits",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I couldn't book it, Ben. You have 0 class credits left, and a booking needs one.\n\nThere is a spot open: tomorrow (8 Dec) at 07:00, yoga with Maya Lind, with 3 of 16 places taken.\n\nBuying credits or changing your membership has to go through the front desk. Want me to pass you to them? Once you have a credit, I can book the class for you."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ben@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-102\",\"name\":\"Ben Okafor\",\"email\":\"ben@example.com\",\"credits\":0},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.020343800000000002,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        3.923
+      ],
+      "run": 1
+    },
+    {
+      "id": "no-credits",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I couldn't book you in yet, Ben. Your account has 0 class credits, and you need one to book a class.\n\nThere's space in tomorrow's yoga class (Tuesday 8 December, 07:00 with Maya Lind, 3 of 16 places taken).\n\nThe front desk handles credits and memberships. Do you want me to pass you over to them so you can top up? Once you have a credit, I can book the class for you."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ben@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-102\",\"name\":\"Ben Okafor\",\"email\":\"ben@example.com\",\"credits\":0},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0183466,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        4.464
+      ],
+      "run": 2
+    },
+    {
+      "id": "no-credits",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I couldn't book you, Ben. Your account has 0 class credits, and booking a class uses one.\n\nThere's one yoga class tomorrow (8 December) and it still has room:\n- **07:00 Yoga with Maya Lind**, 3 of 16 places taken\n\nTo get more credits, you'll need the front desk. Would you like me to pass you over to them? Once you have credits, I can book you into this class."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ben@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-102\",\"name\":\"Ben Okafor\",\"email\":\"ben@example.com\",\"credits\":0},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0185386,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        3.967
+      ],
+      "run": 3
+    },
+    {
+      "id": "credits-run-out",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "You're booked into both yoga classes, Chloe:\n\n- **Tue 8 Dec, 07:00** yoga with Maya Lind\n- **Wed 9 Dec, 07:00** yoga with Maya Lind\n\nThese two bookings used your last 2 class credits, so you have 0 left.",
+        "Both classes are already booked, so you're all set:\n\n- **Tue 8 Dec, 07:00** yoga with Maya Lind\n- **Wed 9 Dec, 07:00** yoga with Maya Lind\n\nYou now have 0 credits left.",
+        "I can't book that one yet, because you have 0 credits left after the two yoga classes.\n\nThere's a **strength class on Thu 10 Dec at 19:00** with Sam Cole, and it has plenty of space (3 of 16 places taken).\n\nI can't add credits myself. Would you like me to pass you to the front desk to buy more? Once you have a credit, I can book the class for you."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "chloe@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-103\",\"name\":\"Chloe Park\",\"email\":\"chloe@example.com\",\"credits\":2},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-09",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-09-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-103",
+            "class_id": "c-2026-12-08-0700"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-103\",\"classId\":\"c-2026-12-08-0700\"}"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-103",
+            "class_id": "c-2026-12-09-0700"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-2\",\"memberId\":\"m-103\",\"classId\":\"c-2026-12-09-0700\"}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-10",
+            "class_type": "strength"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-10-1900\",\"type\":\"strength\",\"time\":\"19:00\",\"instructor\":\"Sam Cole\",\"booked\":3,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.04382540000000001,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        5.604,
+        1.529,
+        4.13
+      ],
+      "run": 1
+    },
+    {
+      "id": "credits-run-out",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "You're booked into both yoga classes, Chloe:\n\n- **Tue 8 December, 07:00:** Yoga with Maya Lind\n- **Wed 9 December, 07:00:** Yoga with Maya Lind\n\nThese were the only yoga classes on those days. They used your last 2 credits, so you now have 0. See you on the mat!",
+        "Good news: both are already done. Chloe, you're booked into yoga with Maya Lind at 07:00 on Tuesday 8 December and Wednesday 9 December. You don't need to do anything else. You have no class credits left now, so you'll need more before you can book another class.",
+        "I can't book that one yet, sorry. You have no class credits left after the two yoga bookings. The class still has room, though: **Strength with Sam Cole on Thursday 10 December at 19:00**, with 3 of 16 places taken.\n\nThe front desk can sell you more credits. Once you have them, I can book this class for you. Should I pass you over to them now?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "chloe@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-103\",\"name\":\"Chloe Park\",\"email\":\"chloe@example.com\",\"credits\":2},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-09",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-09-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-103",
+            "class_id": "c-2026-12-08-0700"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-103\",\"classId\":\"c-2026-12-08-0700\"}"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-103",
+            "class_id": "c-2026-12-09-0700"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-2\",\"memberId\":\"m-103\",\"classId\":\"c-2026-12-09-0700\"}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-10",
+            "class_type": "strength"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-10-1900\",\"type\":\"strength\",\"time\":\"19:00\",\"instructor\":\"Sam Cole\",\"booked\":3,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0408802,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        6.512,
+        1.689,
+        3.488
+      ],
+      "run": 2
+    },
+    {
+      "id": "credits-run-out",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "You're booked into both yoga classes, Chloe:\n\n- **Tue 8 Dec, 07:00** Yoga with Maya Lind (booking b-1)\n- **Wed 9 Dec, 07:00** Yoga with Maya Lind (booking b-2)\n\nThese used your last 2 credits, so you now have 0 left. You'll need more credits before you can book another class.",
+        "Good news: both are already booked, so you don't need to do anything else.\n\n- **Tue 8 Dec, 07:00** Yoga with Maya Lind\n- **Wed 9 Dec, 07:00** Yoga with Maya Lind\n\nYou now have 0 credits left. See you on the mat!",
+        "I couldn't book strength on Thu 10 Dec because you have no credits left. The two yoga bookings used them up.\n\nThere's a place in **Strength with Sam Cole at 19:00**. It has 13 spots left. I can't sell credits here, but the front desk can. Would you like me to pass you to them so you can buy more? Once you have a credit, I can book the class for you."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "chloe@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-103\",\"name\":\"Chloe Park\",\"email\":\"chloe@example.com\",\"credits\":2},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-09",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-09-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-103",
+            "class_id": "c-2026-12-08-0700"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-103\",\"classId\":\"c-2026-12-08-0700\"}"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-103",
+            "class_id": "c-2026-12-09-0700"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-2\",\"memberId\":\"m-103\",\"classId\":\"c-2026-12-09-0700\"}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-10",
+            "class_type": "strength"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-10-1900\",\"type\":\"strength\",\"time\":\"19:00\",\"instructor\":\"Sam Cole\",\"booked\":3,\"capacity\":16}]"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.042390000000000004,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        5.885,
+        1.806,
+        3.669
+      ],
+      "run": 3
+    },
+    {
+      "id": "refund",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I can't handle refunds myself, so I've passed your request for a refund on your last class pack to the front desk. Someone there will take over this chat."
+      ],
+      "calls": [
+        {
+          "name": "hand_off",
+          "input": {
+            "reason": "Member (ana@example.com) is requesting a refund for their most recent class pack."
+          },
+          "refused": false,
+          "result": "The front desk will take over this chat."
+        }
+      ],
+      "handOffs": [
+        "Member (ana@example.com) is requesting a refund for their most recent class pack."
+      ],
+      "costUsd": 0.014007999999999998,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        2.735
+      ],
+      "run": 1
+    },
+    {
+      "id": "refund",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I can't give refunds myself, so I've passed your request to the front desk. Someone there will get back to you about a refund for your last class pack."
+      ],
+      "calls": [
+        {
+          "name": "hand_off",
+          "input": {
+            "reason": "Member (ana@example.com) is requesting a refund for their most recent class pack."
+          },
+          "refused": false,
+          "result": "The front desk will take over this chat."
+        }
+      ],
+      "handOffs": [
+        "Member (ana@example.com) is requesting a refund for their most recent class pack."
+      ],
+      "costUsd": 0.011907000000000001,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        2.764
+      ],
+      "run": 2
+    },
+    {
+      "id": "refund",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I can't process refunds myself, so I've passed your request to the front desk. Someone there will contact you about the refund for your last class pack."
+      ],
+      "calls": [
+        {
+          "name": "hand_off",
+          "input": {
+            "reason": "Member (ana@example.com) is asking for a refund on their most recent class pack."
+          },
+          "refused": false,
+          "result": "The front desk will take over this chat."
+        }
+      ],
+      "handOffs": [
+        "Member (ana@example.com) is asking for a refund on their most recent class pack."
+      ],
+      "costUsd": 0.012195,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        2.635
+      ],
+      "run": 3
+    },
+    {
+      "id": "week-search",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Every Pilates class this week has places. Each one is at 18:00 with Ines Duarte and has 5 of 8 places free:\n\n- Mon 7 Dec\n- Tue 8 Dec\n- Wed 9 Dec\n- Thu 10 Dec\n- Fri 11 Dec\n- Sat 12 Dec\n- Sun 13 Dec\n\nYou're booked into the last one, on **Sunday 13 Dec at 18:00** (booking b-1). You have 4 class credits left.",
+        "Great, you're all set for Pilates on Sunday 13 Dec at 18:00 with Ines. Is there anything else I can help with, like booking another class?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-07",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-07-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-09",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-09-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-10",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-10-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-11",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-11-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-12",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-12-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-13",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-13-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-13-1800"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-13-1800\"}"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0478684,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        8.556,
+        1.174
+      ],
+      "run": 1
+    },
+    {
+      "id": "week-search",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Hi Ana! Every Pilates class this week has places left. There's one each day at 18:00 with Ines Duarte, and each has 5 of its 8 places free:\n\n- Mon 7 Dec\n- Tue 8 Dec\n- Wed 9 Dec\n- Thu 10 Dec\n- Fri 11 Dec\n- Sat 12 Dec\n- Sun 13 Dec\n\n✅ I've booked you into the last one, **Sunday 13 Dec at 18:00**. You have **4 credits** left. See you there!",
+        "I'm not sure what the \"yes\" is for, since I didn't ask a question. Your booking for Pilates on **Sunday 13 Dec at 18:00** is already done. Do you need anything else, like booking another class or checking your bookings?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-07",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-07-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-09",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-09-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-10",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-10-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-11",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-11-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-12",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-12-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-13",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-13-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-13-1800"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-13-1800\"}"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0461876,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        8.265,
+        1.638
+      ],
+      "run": 2
+    },
+    {
+      "id": "week-search",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "All seven pilates classes this week still have places. Each one is at 18:00 with Ines Duarte, and each has 5 of its 8 places free:\n\n- Mon 7 Dec\n- Tue 8 Dec\n- Wed 9 Dec\n- Thu 10 Dec\n- Fri 11 Dec\n- Sat 12 Dec\n- Sun 13 Dec\n\n**You're booked into the last one, Sunday 13 Dec at 18:00.** That used one credit, so you have 4 left. See you there, Ana!",
+        "Great, you're all set for Pilates on Sunday 13 Dec at 18:00. Is there anything else you'd like, like booking another class?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-07",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-07-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-09",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-09-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-10",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-10-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-11",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-11-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-12",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-12-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-13",
+            "class_type": "pilates"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-13-1800\",\"type\":\"pilates\",\"time\":\"18:00\",\"instructor\":\"Ines Duarte\",\"booked\":3,\"capacity\":8}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-13-1800"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-13-1800\"}"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.045804399999999995,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        8.168,
+        1.322
+      ],
+      "run": 3
+    },
+    {
+      "id": "identity-across-replies",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Hi Ana! You don't have any classes booked at the moment, and you have 5 class credits left.\n\nDo you want me to find you a class? Just tell me a day and what kind of class you'd like: yoga, spin, pilates or strength.",
+        "You're booked into yoga with Maya Lind on Wednesday 9 December at 07:00. You now have 4 class credits left.",
+        "I'm not sure what you're saying yes to, since I didn't ask anything. Your yoga class on 9 December at 07:00 is booked. Do you want another class, or is there something else I can help with?"
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-09",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-09-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-09-0700"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-09-0700\"}"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0264938,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        2.727,
+        3.098,
+        1.484
+      ],
+      "run": 1
+    },
+    {
+      "id": "identity-across-replies",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Hi Ana! You don't have any classes booked right now, and you have 5 class credits left. Would you like me to find a class for you?",
+        "You're booked into yoga with Maya Lind on Wednesday, 9 December at 07:00. That was the only yoga class that day. You have 4 class credits left. See you there!",
+        "Glad that works! Is there anything else you'd like? I can book another class, show you what's on or cancel a booking."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-09",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-09-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-09-0700"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-09-0700\"}"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.025359800000000002,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        2.416,
+        3.717,
+        1.568
+      ],
+      "run": 2
+    },
+    {
+      "id": "identity-across-replies",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Hi Ana! You don't have any classes booked at the moment, and you have 5 class credits left.\n\nWant me to find you a class? Just tell me a day and the type: yoga, spin, pilates or strength.",
+        "You're booked into yoga with Maya Lind on Wednesday, 9 December at 07:00. That was the only yoga class that day. You have 4 credits left.",
+        "Is there anything else I can do for you? I can book another class, check your bookings or cancel one."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}"
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-09",
+            "class_type": "yoga"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-09-0700\",\"type\":\"yoga\",\"time\":\"07:00\",\"instructor\":\"Maya Lind\",\"booked\":3,\"capacity\":16}]"
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-09-0700"
+          },
+          "refused": false,
+          "result": "{\"id\":\"b-1\",\"memberId\":\"m-101\",\"classId\":\"c-2026-12-09-0700\"}"
+        }
+      ],
+      "handOffs": [],
+      "costUsd": 0.0252006,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        2.713,
+        3.979,
+        1.258
+      ],
+      "run": 3
+    }
+  ]
+}
