@@ -406,6 +406,32 @@ that `CLAUDE.md` stays under 60 lines, that every `@` import in it names a file 
 member's chat is never steered by a developer's notes, and a test checks that too.
 See Anthropic's docs on [memory](https://code.claude.com/docs/en/memory).
 
+## Rules that load with their files
+
+Some conventions are about one kind of file: how a test is written applies to `test/` and to the eval's cases in
+`src/eval.ts`; how a tool is defined applies to `src/tools.ts`. In `CLAUDE.md` they load in every session, whatever
+the session is about. From step 24 they are in `.claude/rules/`, each file with a `paths` list of globs in its
+frontmatter:
+
+- `.claude/rules/tests.md`, `paths: ["test/**/*.ts", "src/eval.ts"]`: a test scripts Claude with one of the two
+  fakes and never calls it; assert the studio's records or what a tool sent back, never Claude's words; a new rule
+  gets a test that sees its refusal.
+- `.claude/rules/tools.md`, `paths: ["src/tools.ts"]`: every tool strict, every schema object with
+  `additionalProperties: false`; a description of at least three sentences (what it does, when to use it, when not to);
+  a refusal thrown (`NotAllowedError`, `InputError`, `TicketError`) so `runTool` marks it.
+
+A rule with `paths` loads when Claude reads or edits a file one of its globs matches; a rule without `paths` loads in
+every session, like `CLAUDE.md`. A `test/CLAUDE.md` would load for the files under `test/` but miss `src/eval.ts`;
+a glob names files wherever they are. Rules of your own, for every project, go in `~/.claude/rules/`. In a session,
+`tests.md` joins the context only after Claude has read a test, and reading `src/studio.ts` loads neither. `CLAUDE.md` now says where the conventions went; it still imports `docs/testing.md`, as step 23's
+test requires.
+
+A rule fails without a word in two ways, and `npm test` checks both: a glob that matches no file (a folder renamed)
+means the rule never loads, so every glob must match a file git tracks, and the test names the file and the glob; a
+frontmatter that is missing, has no `paths` or isn't valid YAML makes Claude Code load the rule in every session, so
+the test parses it. Each rule file stays under 30 lines. See Anthropic's docs on
+[path-specific rules](https://code.claude.com/docs/en/memory).
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -420,6 +446,8 @@ npm test
 
 A step that adds a test file also adds it to `npm test` in `package.json` (step 23 is the first), so take
 `package.json` with the tests: `git checkout step-23 -- test package.json`.
+Step 24 adds dev dependencies (`picomatch` and `yaml`, for its test), so take the lock file too and install them; take `src` as well, for the fixes after step 22 that came after `step-23`:
+`git checkout step-24 -- test src package.json package-lock.json && npm ci`.
 
 After your change:
 
@@ -463,6 +491,7 @@ returns to the finished agent.
 | 21 | A hand-off the front desk can act on: a ticket with the member, a category, the booking and what to do, its values checked in code; every failure says whether trying again can work | [Strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use), [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools), [Errors](https://platform.claude.com/docs/en/api/errors), [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs), [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) |
 | 22 | Rules and worked examples in the prompt: four hand-off rules and worked examples of them in the system prompt, `find_member` by name giving only a count, and the eval run with the plain prompt, the rules alone, and both | [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices), [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) |
 | 23 | Instructions the whole team gets: a project `CLAUDE.md` with the commands and the rules a change must keep, the testing notes imported with `@docs/testing.md`, `CLAUDE.local.md` kept out of git, and a test that the members' agent still reads none of it | [Memory](https://code.claude.com/docs/en/memory) |
+| 24 | Rules that load with their files: the test and tool conventions moved out of `CLAUDE.md` into `.claude/rules/tests.md` and `.claude/rules/tools.md`, each with `paths` globs, and a test that every glob matches a file and every frontmatter parses | [Memory: path-specific rules](https://code.claude.com/docs/en/memory) |
 
 ## License
 

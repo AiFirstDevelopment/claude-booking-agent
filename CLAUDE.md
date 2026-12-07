@@ -17,8 +17,9 @@ classes. TypeScript on Node, the Claude API (`@anthropic-ai/sdk`) and the Claude
 
 ## Rules a change must keep
 
-- Tests never call the model. They use `test/fake-claude.ts` (the Messages API) or `test/fake-agent-sdk.ts` (the
-  Agent SDK). A test that needs a key is wrong.
+The conventions for one kind of file are in `.claude/rules/`: `tests.md` for `test/` and the eval's cases, `tools.md`
+for `src/tools.ts`. Each loads only when Claude reads or edits a file its `paths` match.
+
 - A rule the studio must keep goes in code: `runTool`, a tool, or a hook in `src/tools.ts`. Never only in the system
   prompt or a tool's description, which Claude may not follow every time.
 - An existing test's assertions don't change to make a change pass.

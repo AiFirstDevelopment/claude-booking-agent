@@ -20,7 +20,10 @@
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
+    "@types/picomatch": "4.0.3",
+    "picomatch": "4.0.7",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "yaml": "2.9.1"
   }
 }
