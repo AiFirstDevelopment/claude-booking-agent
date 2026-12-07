@@ -3,6 +3,8 @@
 // scripted fake of step 19, and the week is the committed invented one.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
+import * as fs from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -22,6 +24,9 @@ import {
   reportHooks,
   reportPrompt,
   REPORT_QUESTIONS,
+  ResumeRefused,
+  type RunFiles,
+  RunStore,
   type ReportSection,
   ReportWeek,
   runsTable,
@@ -524,4 +529,172 @@ test("step 37: the README's table is the committed runs of both cases, each re-c
   }
   const table = sourcesTable(runs)
   assert.ok(readFileSync(join(ROOT, 'README.md'), 'utf8').includes(table), `the README should hold the runs' table:\n${table}`)
+})
+
+// Step 38: a report run that survives a crash. Each analyst's findings go to <dir>/<agent>.json the moment its answer
+// arrives, and manifest.json says which are done; --resume starts only the rest and gives the coordinator the saved
+// findings. The crash is scripted: the process dies right after one analyst's answer comes back.
+const runDir = () => fs.mkdtempSync(join(tmpdir(), 'report-run-'))
+
+/** The SDK's stream, cut off as a process that died would cut it: right after the named analyst's answer arrives. */
+const crashAfter = (query: (params: any) => AsyncIterable<any>, agent: string) => (params: any) =>
+  (async function* () {
+    const spawned = new Map<string, string>()
+    for await (const message of query(params)) {
+      yield message
+      if (message.type === 'assistant' && !message.parent_tool_use_id) {
+        for (const b of message.message.content) if (b.type === 'tool_use' && b.name === 'Agent') spawned.set(b.id, b.input.subagent_type)
+      }
+      const content = message.type === 'user' && !message.parent_tool_use_id ? message.message.content : []
+      if (content.some((b: any) => b.type === 'tool_result' && spawned.get(b.tool_use_id) === agent)) throw new Error('The process died.')
+    }
+  })()
+
+/** The three analysts of the week of 2026-12-07, by name, as the scripted coordinator starts them. */
+const ANALYSTS_37: Record<string, () => FakeSpawn> = { 'bookings-analyst': () => bookings37(), 'desk-analyst': () => desk37(), 'door-analyst': () => door37() }
+const savedAnswer = (prompt: string, agent: string) => {
+  const line = prompt.split('\n').find((l) => l.startsWith(`${agent} answered: `))
+  return line && JSON.parse(line.slice(`${agent} answered: `.length))
+}
+
+/**
+ * A coordinator that does what its first prompt and options say: it starts every analyst it is offered, all in one
+ * response, and writes the report from the saved findings in its prompt and the new analysts' findings, each claim with
+ * the sources it came with; the pilates marks kept beside the door's scans.
+ */
+function obedientCoordinator() {
+  const sdks: FakeAgentSdk[] = []
+  const query = (params: { prompt: string; options: Record<string, any> }) => {
+    const offered = Object.keys(params.options.agents)
+    const saved = Object.keys(ANALYSTS_37).flatMap((a) => savedAnswer(params.prompt, a)?.findings ?? [])
+    const fresh = offered.flatMap((a) => JSON.parse(ANALYSTS_37[a]().text).findings)
+    // The report's schema requires sources on every claim: a finding that came without any keeps none.
+    const claims: Claim[] = [...saved, ...fresh].map((f: Claim) => ({ ...f, sources: f.sources ?? [] })).map((f) => (f.sources.some((s) => s.kind === 'attended') ? { ...f, disagrees_with: SCANS_11 } : f))
+    const sdk = new FakeAgentSdk([{ rounds: [offered.map((a) => ANALYSTS_37[a]())], text: JSON.stringify({ summary: [], sections: [{ title: 'The week', analysts: Object.keys(ANALYSTS_37), claims }] }) }])
+    sdks.push(sdk)
+    return sdk.query(params)
+  }
+  return { sdks, query }
+}
+
+/** A run of the week of 2026-12-07 that dies right after bookings-analyst's answer, its files in dir. */
+async function crashedRun(dir: string, files?: RunFiles) {
+  const sdk = new FakeAgentSdk([{ rounds: [[bookings37(), desk37(), door37()]], text: JSON.stringify(report37({ claim: 'x', sources: [ATTENDED_14] })) }])
+  await assert.rejects(new ReportAgent(week37(), crashAfter(sdk.query as never, 'bookings-analyst') as never, undefined, new RunStore(dir, files)).write(), /The process died\./)
+  return sdk
+}
+
+test('step 38: after a crash following one analyst\'s answer, manifest.json lists exactly that analyst and its file holds its findings', async () => {
+  const dir = runDir()
+  await crashedRun(dir)
+  const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'))
+  assert.equal(manifest.week, '2026-12-07')
+  assert.deepEqual(manifest.done, ['bookings-analyst'])
+  assert.deepEqual(manifest.findings, { 'bookings-analyst': 'bookings-analyst.json' })
+  const saved = JSON.parse(readFileSync(join(dir, 'bookings-analyst.json'), 'utf8'))
+  assert.deepEqual([saved.agent, saved.week, saved.status], ['bookings-analyst', '2026-12-07', 'complete'])
+  assert.deepEqual(saved.findings, JSON.parse(bookings37().text).findings)
+  // Nothing of the analysts whose answers never arrived.
+  assert.deepEqual(readdirSync(dir).filter((f) => f.endsWith('.json')).sort(), ['bookings-analyst.json', 'manifest.json'])
+  fs.rmSync(dir, { recursive: true })
+})
+
+test('step 38: --resume starts only the analysts not done, and the report keeps the saved findings with their sources', async () => {
+  const dir = runDir()
+  await crashedRun(dir)
+  const coordinator = obedientCoordinator()
+  const run = await new ReportAgent(week37(), coordinator.query as never, undefined, new RunStore(dir)).write(true)
+  const [sdk] = coordinator.sdks
+  sdk.done()
+  const call = sdk.calls[0]
+  // Two spawns, not three: bookings-analyst isn't offered or started again.
+  assert.deepEqual(Object.keys(call.options.agents).sort(), ['desk-analyst', 'door-analyst'])
+  assert.deepEqual(call.spawns.map((s) => s.agent), ['desk-analyst', 'door-analyst'])
+  assert.deepEqual(run.resumed, ['bookings-analyst'])
+  assert.match(call.prompt, /Still to run: desk-analyst, door-analyst\./)
+  // The coordinator's first prompt holds the saved answer as it came back, every source with its kind, id, date and count.
+  assert.deepEqual(savedAnswer(call.prompt, 'bookings-analyst').findings, JSON.parse(bookings37().text).findings)
+  // The report keeps the bookings claim with its source intact, beside the door's count, and every source checks.
+  const line = run.markdown.split('\n').find((l) => l.startsWith('- Tuesday 18:00 pilates: the instructor marked 14'))!
+  assert.match(line, /\(sources: attended c-2026-12-08-1800, 2026-12-08, 14\) \*\*They disagree:\*\* scans c-2026-12-08-1800, 2026-12-08, 11\.$/)
+  assert.deepEqual([run.check!.unsourced, run.sourcesNotInFindings, run.issues!.dropped], [0, [], []])
+  assert.deepEqual(run.analysts!.map((a) => a.agent), ['bookings-analyst', 'desk-analyst', 'door-analyst'])
+  // The run is done now: the manifest lists all three.
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')).done, ['bookings-analyst', 'desk-analyst', 'door-analyst'])
+  fs.rmSync(dir, { recursive: true })
+})
+
+test('step 38: a manifest of another week, or a findings file missing from disk, is refused by name and nothing is spawned', async () => {
+  const neverCalled = () => assert.fail('The coordinator was started.')
+  // A manifest for the week of 2026-11-30, resumed for 2026-12-07.
+  const other = runDir()
+  new RunStore(other).start('2026-11-30', '2026-11-30T08:00:00.000Z')
+  await assert.rejects(new ReportAgent(week37(), neverCalled as never, undefined, new RunStore(other)).write(true), (error: Error) => {
+    assert.ok(error instanceof ResumeRefused)
+    assert.equal(error.message, `Can't resume: ${join(other, 'manifest.json')} is for the week of 2026-11-30, not 2026-12-07. Nothing was started.`)
+    return true
+  })
+  // The manifest names bookings-analyst.json, and the file is gone.
+  const missing = runDir()
+  await crashedRun(missing)
+  fs.unlinkSync(join(missing, 'bookings-analyst.json'))
+  await assert.rejects(new ReportAgent(week37(), neverCalled as never, undefined, new RunStore(missing)).write(true), (error: Error) => {
+    assert.ok(error instanceof ResumeRefused)
+    assert.match(error.message, new RegExp(`${join(missing, 'bookings-analyst.json').replace(/[.]/g, '\\.')}, bookings-analyst's findings, is missing`))
+    return true
+  })
+  // No manifest at all.
+  const none = runDir()
+  await assert.rejects(new ReportAgent(week37(), neverCalled as never, undefined, new RunStore(none)).write(true), /there is no manifest at/)
+  for (const dir of [other, missing, none]) fs.rmSync(dir, { recursive: true })
+})
+
+test('step 38: a crash during a write leaves the old manifest whole', async () => {
+  const dir = runDir()
+  // A disk that fills up: the third write of the manifest (start, bookings-analyst, then desk-analyst) gets half its
+  // bytes onto the disk, then fails, as a process killed mid-write would leave it.
+  let manifestWrites = 0
+  const files: RunFiles = {
+    ...fs,
+    writeFileSync(path: string, data: string) {
+      if (path.split('/').at(-1)!.startsWith('manifest.json') && ++manifestWrites === 3) {
+        fs.writeFileSync(path, data.slice(0, Math.floor(data.length / 2)))
+        throw new Error('No space left on the device.')
+      }
+      fs.writeFileSync(path, data)
+    },
+  }
+  const sdk = new FakeAgentSdk([{ rounds: [[bookings37(), desk37(), door37()]], text: JSON.stringify(report37({ claim: 'x', sources: [ATTENDED_14] })) }])
+  await assert.rejects(new ReportAgent(week37(), sdk.query as never, undefined, new RunStore(dir, files)).write(), /No space left/)
+  assert.equal(manifestWrites, 3)
+  // The manifest is the one before the failed write, whole: it parses and lists bookings-analyst alone.
+  const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'))
+  assert.deepEqual(manifest.done, ['bookings-analyst'])
+  // And a resume from it goes ahead.
+  const coordinator = obedientCoordinator()
+  const run = await new ReportAgent(week37(), coordinator.query as never, undefined, new RunStore(dir)).write(true)
+  assert.deepEqual(run.resumed, ['bookings-analyst'])
+  fs.rmSync(dir, { recursive: true })
+})
+
+test('step 38: an analyst sent back with a narrower task adds to its saved findings; the first answer is kept', async () => {
+  const dir = runDir()
+  const more = { claim: 'Six tickets have been open more than two days.', sources: [{ kind: 'ticket', id: 't-2026-12-09-01', date: '2026-12-09' }] }
+  const again = desk37({ task: 'Only this: which tickets have been open more than two days?', text: answer37([more]) })
+  // The process dies right after desk-analyst's second, narrower answer arrives.
+  const sdk2 = new FakeAgentSdk([{ rounds: [[bookings37(), desk37()], [again], [door37()]], text: JSON.stringify(report37({ claim: 'x', sources: [ATTENDED_14] })) }])
+  let answers = 0
+  const secondDesk = (params: any) =>
+    (async function* () {
+      for await (const m of sdk2.query(params) as AsyncIterable<any>) {
+        yield m
+        const content = m.type === 'user' && !m.parent_tool_use_id ? m.message.content : []
+        if (content.some((b: any) => b.type === 'tool_result' && JSON.stringify(b.content).includes('ticket')) && ++answers === 2) throw new Error('The process died.')
+      }
+    })()
+  await assert.rejects(new ReportAgent(week37(), secondDesk as never, undefined, new RunStore(dir)).write(), /The process died\./)
+  const saved = JSON.parse(readFileSync(join(dir, 'desk-analyst.json'), 'utf8'))
+  assert.deepEqual(saved.findings, [...JSON.parse(desk37().text).findings, more])
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')).done, ['bookings-analyst', 'desk-analyst'])
+  fs.rmSync(dir, { recursive: true })
 })

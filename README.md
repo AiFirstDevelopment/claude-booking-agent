@@ -1115,6 +1115,64 @@ analyst sent back with a narrower task runs, and a third start of it is refused;
 counts and no `disagrees_with` fails `checkReport`; and that the table above is the committed runs, each re-checked in
 code. The fake SDK now runs `PreToolUse` hooks on the `Agent` tool, as Claude Code does. No earlier test changed.
 
+## A report run that survives a crash
+
+A report is three analysts and a coordinator. If the process dies after two analysts have answered (a laptop lid
+closed, a budget cap reached), running it again from the start pays for both of them again. Step 38 keeps what each
+analyst found as soon as it arrives, so a second run starts only what is missing.
+
+- **Each analyst's findings to a file, the moment they arrive.** When an analyst's answer reaches the program (the
+  `Agent` tool's result in the SDK's stream), `src/report.ts` writes it to `reports/<week>/<agent>.json`: its status,
+  its tries and its findings, every claim with its sources. Only a complete answer counts as done; a partial one
+  (step 37) is run again. This is the research system's "Subagent output to a filesystem": agents "create outputs that
+  persist independently" ([How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system)).
+  A `SubagentStop` hook also fires when a subagent finishes ([Hooks in the SDK](https://code.claude.com/docs/en/agent-sdk/hooks));
+  the `Agent` tool's result is used here because it is the answer the coordinator itself received.
+- **The manifest.** `reports/<week>/manifest.json` says what is done: `{ week, started, done, findings }`, `done` the
+  analysts in the order they answered and `findings` each one's file. It is the run's progress file, read at the start
+  of the next run, as a long-running agent's harness reads "the feature list file at the beginning of a session"
+  ([Effective harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents)).
+- **Written whole or not at all.** Each file is written to a temporary file and then renamed over the old one, so a
+  crash part-way through a write leaves the old manifest as it was, never half a JSON document. The file writer is a
+  parameter of `RunStore` (`node:fs` by default), so a test can make a write fail half-way.
+  An analyst sent back with a narrower task (step 37) adds what it finds to its file; its first answer is kept.
+- **Resuming.** `npm run report -- --resume` reads the manifest, starts only the analysts not done, and gives the
+  coordinator, in its first prompt, each saved answer exactly as it came back, sources and all, with the list still to
+  run: "we built systems that can resume from where the agent was when the errors occurred"
+  ([How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system)).
+  A manifest of another week, or a findings file it names that is missing from disk, is refused with a message naming
+  it, and nothing is started.
+- **Why not resume the session.** Step 20 resumed a member's chat from its session. A session keeps the conversation,
+  not what the code holds: "Sessions persist the **conversation**, not the filesystem," and for a run on another day or
+  machine the docs' advice is "Capture the results you need (analysis output, decisions, file diffs) as application
+  state and pass them into a fresh session's prompt" ([Work with sessions](https://code.claude.com/docs/en/agent-sdk/sessions)).
+  The saved findings are that state, and checking them in code (step 35) still works on them.
+
+Try it (on your key): start a report, stop it with Ctrl-C once `reports/2026-12-07/manifest.json` lists an analyst,
+then resume it:
+
+```bash
+npm run report -- --week 2026-12-07
+npm run report -- --week 2026-12-07 --resume
+```
+
+No report was run for this step: the saving is in spawns, and `npm test` shows it. On the fake SDK it checks that a
+run that dies right after `bookings-analyst`'s answer leaves a manifest listing that analyst alone and its file holding
+its findings; that `--resume` offers and starts only `desk-analyst` and `door-analyst`, two spawns instead of three, and
+that the report keeps the saved bookings claim with its source (the 14 attendance marks beside the door's 11); that a
+manifest of another week, a findings file missing from disk, and no manifest at all are refused, with nothing started;
+that a write that fails half-way leaves the old manifest whole, and a resume from it goes ahead; and that an analyst
+sent back with a narrower task (step 37) adds its new findings to its file, the first answer kept. No earlier test
+changed.
+
+### The end of the build
+
+That is the last step. The agent began as a plain chat with Claude and the studio's tools; it now books for members
+through the Agent SDK, hands the front desk tickets it can act on, sorts the night's tickets in a batch and checks the
+sort against labels, and writes the owner's Monday report with a team of analysts that cite their records, keep both
+sides when records disagree, mark what they couldn't read, and survive a crash. The developers' own work on it, with
+Claude Code, is in steps 23 to 32. Every step is a tag; `git checkout step-NN` shows the agent as it was.
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -1187,6 +1245,12 @@ week's `door.available` switch, `scansBeforeClass`, `counts` and `disagreements`
 `reportPrompt`, the report schema's new fields, `AnalystResult`, `ReportIssues`, `disagreementsIn`, `keepsBoth`,
 `checkReport`'s analysts and issues, `renderReport`'s issues, the run's new fields and `sourcesTable`, and `--door` in
 `src/report-main.ts` until they pass.
+Step 38 saves each analyst's findings and resumes: take its tests and the README
+(`git checkout step-38 -- test README.md`), then add to `src/report.ts` `RunFiles`, `Manifest`, `SavedAnswer`,
+`ResumeRefused`, `RunStore` (`start`, `save`, `manifest`, `load`, each file written to a temporary file and renamed),
+`RESUME_RULE` and `resumePrompt`, the store as `ReportAgent`'s fourth parameter, `options(done)` offering only the
+analysts not done, `write(resume)` saving each complete answer as it arrives and, on resume, reading the saved answers
+into the run (`resumed`), and `--resume` in `src/report-main.ts` until they pass.
 
 After your change:
 
@@ -1244,6 +1308,7 @@ returns to the finished agent.
 | 35 | The owner's weekly report: a coordinator sends two analysts in one response, each with only its own read-only tool and told the goal, the format and its bounds; every claim comes back with its records, checked in code, the summary first and a section a topic | [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents), [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system), [Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations) |
 | 36 | Times from the door system: a third analyst reads the door's check-ins, and a `PostToolUse` hook turns each Unix time into the studio's time in the bookings' format before Claude sees it, daylight saving included; a time that isn't a number left out and counted | [Hooks in the SDK](https://code.claude.com/docs/en/agent-sdk/hooks), [Hooks reference](https://code.claude.com/docs/en/hooks) |
 | 37 | When sources disagree or don't answer: the attendance marks and the door's scans kept side by side with their sources and dates when they differ, the owner deciding; an analyst whose system fails tries once more, then returns partial with its tries; its part marked not covered this week; one narrower task for an unanswered question, never two | [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents), [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system), [Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations), [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) |
+| 38 | A report run that survives a crash: each analyst's findings saved to a file the moment they arrive, a manifest of what is done written whole or not at all, and `--resume` starting only what isn't done, the coordinator given the saved findings with their sources | [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system), [Effective harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), [Hooks in the SDK](https://code.claude.com/docs/en/agent-sdk/hooks), [Work with sessions](https://code.claude.com/docs/en/agent-sdk/sessions) |
 
 ## License
 

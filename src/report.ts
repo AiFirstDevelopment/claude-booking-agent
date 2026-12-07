@@ -11,7 +11,14 @@
 // owner decides, never Claude. An analyst whose system fails tries once more, then returns status partial with what it
 // tried and what it had; its part of the report is marked not covered this week. After the first round the coordinator
 // checks the goal question by question and may send an analyst back once with a narrower task; a hook refuses a second.
+// Step 38: a report run that survives a crash. Each analyst's findings are saved to <dir>/<agent>.json the moment its
+// answer arrives, and manifest.json says which are done, each written whole or not at all (a temporary file, then a
+// rename). write(true), npm run report -- --resume, reads the manifest, starts only the analysts not done, and gives the
+// coordinator the saved findings, with their sources, in its first prompt. The code keeps them, not a session: a
+// session keeps the conversation, not what the code holds.
+import * as fs from 'node:fs'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { type AgentDefinition, createSdkMcpServer, type HookCallbackMatcher, type HookEvent, type Options, query, type SDKMessage, tool } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import { EFFORT, MODEL, TEAM_ENV } from './agent.ts'
@@ -802,6 +809,8 @@ export interface ReportRun {
   refused?: string[]
   /** Step 37: what the check found the report must show and didn't. */
   issues?: ReportIssues
+  /** Step 38: the analysts whose findings a resumed run read from their files, not started again. */
+  resumed?: string[]
   /** Step 37: the week's own disagreements, found in code, and whether a claim of the report kept both counts. */
   disagreements?: { id: string; attended: number; scans: number; keptBoth: boolean }[]
   costUsd: number
@@ -846,16 +855,20 @@ export class ReportAgent {
     private readonly week: ReportWeek,
     private readonly run = query,
     private readonly clock = () => Date.now(),
+    /** Step 38: where each analyst's findings and the manifest are saved; none, nothing is saved. */
+    private readonly store?: RunStore,
   ) {}
 
-  options(): Options {
+  /** From step 38, done names the analysts a resumed run already has the findings of: they are not offered again. */
+  options(done: string[] = []): Options {
+    const agents = Object.fromEntries(Object.entries({ ...reportAgents(this.week), ...doorAgent(this.week) }).filter(([name]) => !done.includes(name)))
     return {
       model: MODEL,
       effort: EFFORT,
-      systemPrompt: reportPrompt(this.week),
+      systemPrompt: done.length ? `${reportPrompt(this.week)}\n${RESUME_RULE}` : reportPrompt(this.week),
       // The coordinator's only built-in tool starts the analysts; none of your own Claude Code settings or files.
       tools: ['Agent'],
-      agents: { ...reportAgents(this.week), ...doorAgent(this.week) },
+      agents,
       mcpServers: { report: reportServer(this.week) },
       hooks: reportHooks(),
       allowedTools: ['Agent', REPORT_TOOLS.bookings, REPORT_TOOLS.desk, REPORT_TOOLS.door],
@@ -875,8 +888,14 @@ export class ReportAgent {
     }
   }
 
-  async write(): Promise<ReportRun> {
+  /** Writes the report; from step 38, resume takes up a run that stopped, from the store's manifest. */
+  async write(resume = false): Promise<ReportRun> {
     const started = this.clock()
+    // Step 38: before anything starts, the manifest is read (resume) or begun. A manifest of another week, or a findings
+    // file it names that isn't there, is refused here, so nothing is spawned.
+    if (resume && !this.store) throw new ResumeRefused('Nothing to resume: this run saves no findings.')
+    const saved = resume ? this.store!.load(this.week) : []
+    let manifest = resume ? this.store!.manifest(this.week) : this.store?.start(this.week.start, new Date(started).toISOString())
     const run: ReportRun = {
       week: this.week.start,
       model: MODEL,
@@ -904,8 +923,16 @@ export class ReportAgent {
     // Step 37: the tool calls made inside each subagent, by the id of the Agent call that started it.
     const innerCalls = new Map<string, { agent: string; tool: string; failed: boolean }>()
     const tasks = new Map<string, string>()
-    const prompt = `Write the weekly report for the week of ${this.week.start}.`
-    for await (const message of this.run({ prompt, options: this.options() }) as AsyncIterable<SDKMessage>) {
+    // Step 38: the saved answers are the run's own, as if they had just come back; the coordinator is given them.
+    for (const { agent, status, tries, findings } of saved) {
+      const a: AnalystResult = { agent, status, tries, findings }
+      run.analysts.push(a)
+      run.findings.push({ agent: a.agent, findings: a.findings.length, text: JSON.stringify({ status: a.status, tries: a.tries, findings: a.findings }) })
+    }
+    if (resume) run.resumed = saved.map((a) => a.agent)
+    const done = saved.map((a) => a.agent)
+    const prompt = resume ? resumePrompt(this.week, saved, this.options(done).agents ?? {}) : `Write the weekly report for the week of ${this.week.start}.`
+    for await (const message of this.run({ prompt, options: this.options(done) }) as AsyncIterable<SDKMessage>) {
       if (message.type === 'assistant' && !message.parent_tool_use_id) {
         const key = (message.message as { id?: string }).id ?? message.uuid
         for (const block of message.message.content) {
@@ -944,7 +971,10 @@ export class ReportAgent {
           if (run.analysts!.some((a) => a.agent === agent)) run.sentBack!.push({ agent, task: tasks.get(block.tool_use_id!) ?? '' })
           const parsed = jsonIn(text) as Findings | undefined
           run.findings.push({ agent, findings: Array.isArray(parsed?.findings) ? parsed.findings.length : null, text })
-          run.analysts!.push(analystResult(agent, text, parsed, block.is_error === true))
+          const result = analystResult(agent, text, parsed, block.is_error === true)
+          run.analysts!.push(result)
+          // Step 38: saved the moment it arrives. Only a complete answer is done; a partial one runs again on resume.
+          if (this.store && manifest && result.status === 'complete') manifest = this.store.save(manifest, result, new Date(this.clock()).toISOString())
         }
       }
       if (message.type !== 'result') continue
@@ -1003,4 +1033,135 @@ export function sourcesTable(runs: ReportRun[]): string {
   })
   lines.push(`| all | | | | | | | | | | $${runs.reduce((n, r) => n + r.costUsd, 0).toFixed(2)} |`)
   return lines.join('\n')
+}
+
+/** Step 38: how the store reads and writes its files: node:fs by default; a test passes its own to make a write fail. */
+export interface RunFiles {
+  existsSync(path: string): boolean
+  mkdirSync(path: string, options: { recursive: true }): unknown
+  readFileSync(path: string, encoding: 'utf8'): string
+  writeFileSync(path: string, data: string): void
+  renameSync(from: string, to: string): void
+}
+
+/** Step 38: what is done in one report run, as manifest.json keeps it. */
+export interface Manifest {
+  week: string
+  /** When the run began, as an ISO time. */
+  started: string
+  /** The analysts whose complete answers are saved, in the order they arrived. */
+  done: string[]
+  /** Each done analyst's findings file, in the manifest's folder. */
+  findings: Record<string, string>
+}
+
+/** Step 38: one analyst's answer as saved: what it returned, for which week, and when it arrived. */
+export interface SavedAnswer extends AnalystResult {
+  week: string
+  saved: string
+}
+
+/** Step 38: a resume that can't go ahead, with the file and the reason; nothing is spawned. */
+export class ResumeRefused extends Error {}
+
+/**
+ * Step 38: the files of one report run: <dir>/<agent>.json for each analyst's answer and <dir>/manifest.json. Each file
+ * is written to a temporary file first and then renamed over the old one, so a crash part-way leaves the old file whole.
+ */
+export class RunStore {
+  constructor(
+    readonly dir: string,
+    private readonly files: RunFiles = fs,
+  ) {}
+
+  get manifestPath() {
+    return join(this.dir, 'manifest.json')
+  }
+
+  /** Written whole or not at all: a rename replaces the old file in one step. */
+  private writeWhole(path: string, data: string) {
+    const temporary = `${path}.tmp`
+    this.files.writeFileSync(temporary, data)
+    this.files.renameSync(temporary, path)
+  }
+
+  /** A new run: an empty manifest for the week. */
+  start(week: string, started: string): Manifest {
+    this.files.mkdirSync(this.dir, { recursive: true })
+    const manifest: Manifest = { week, started, done: [], findings: {} }
+    this.writeWhole(this.manifestPath, JSON.stringify(manifest, null, 2) + '\n')
+    return manifest
+  }
+
+  /** One analyst's answer: its file first, then the manifest that names it. */
+  save(manifest: Manifest, answer: AnalystResult, at: string): Manifest {
+    const file = `${answer.agent}.json`
+    // An analyst sent back with a narrower task (step 37) adds to what it found before; the first answer isn't lost.
+    const before = manifest.done.includes(answer.agent) ? (JSON.parse(this.files.readFileSync(join(this.dir, file), 'utf8')) as SavedAnswer).findings : []
+    const seen = new Set(before.map((f) => JSON.stringify(f)))
+    const findings = [...before, ...answer.findings.filter((f) => !seen.has(JSON.stringify(f)))]
+    const saved: SavedAnswer = { week: manifest.week, saved: at, ...answer, findings }
+    this.writeWhole(join(this.dir, file), JSON.stringify(saved, null, 2) + '\n')
+    const next: Manifest = {
+      ...manifest,
+      done: manifest.done.includes(answer.agent) ? manifest.done : [...manifest.done, answer.agent],
+      findings: { ...manifest.findings, [answer.agent]: file },
+    }
+    this.writeWhole(this.manifestPath, JSON.stringify(next, null, 2) + '\n')
+    return next
+  }
+
+  /** The manifest, if it is this week's; refused with the reason otherwise. */
+  manifest(week: ReportWeek): Manifest {
+    const path = this.manifestPath
+    if (!this.files.existsSync(path)) throw new ResumeRefused(`Can't resume: there is no manifest at ${path}. Nothing was started.`)
+    let manifest: Manifest
+    try {
+      manifest = JSON.parse(this.files.readFileSync(path, 'utf8'))
+    } catch {
+      throw new ResumeRefused(`Can't resume: ${path} isn't a manifest that reads. Nothing was started.`)
+    }
+    if (!Array.isArray(manifest.done) || typeof manifest.findings !== 'object' || manifest.findings === null) {
+      throw new ResumeRefused(`Can't resume: ${path} isn't a manifest that reads. Nothing was started.`)
+    }
+    if (manifest.week !== week.start) {
+      throw new ResumeRefused(`Can't resume: ${path} is for the week of ${manifest.week}, not ${week.start}. Nothing was started.`)
+    }
+    return manifest
+  }
+
+  /** Every done analyst's saved answer, each from its file; a file missing or for another week refuses the resume. */
+  load(week: ReportWeek): SavedAnswer[] {
+    const manifest = this.manifest(week)
+    return manifest.done.map((agent) => {
+      const path = join(this.dir, manifest.findings[agent] ?? `${agent}.json`)
+      if (!this.files.existsSync(path)) throw new ResumeRefused(`Can't resume: ${path}, ${agent}'s findings, is missing. Nothing was started.`)
+      let saved: SavedAnswer
+      try {
+        saved = JSON.parse(this.files.readFileSync(path, 'utf8'))
+      } catch {
+        throw new ResumeRefused(`Can't resume: ${path}, ${agent}'s findings, doesn't read. Nothing was started.`)
+      }
+      if (saved.agent !== agent || saved.week !== week.start || !Array.isArray(saved.findings)) {
+        throw new ResumeRefused(`Can't resume: ${path} isn't ${agent}'s findings for the week of ${week.start}. Nothing was started.`)
+      }
+      return saved
+    })
+  }
+}
+
+/** Step 38: in a resumed run's system prompt, beside the report's own. */
+export const RESUME_RULE =
+  "When the prompt says this run resumes one that stopped, start only the analysts it names as still to run, and use the saved findings it gives as if those analysts had just returned them."
+
+/** Step 38: the coordinator's first prompt in a resumed run: each saved answer as it was returned, sources and all. */
+export function resumePrompt(week: ReportWeek, saved: AnalystResult[], remaining: Record<string, unknown>): string {
+  const still = Object.keys(remaining)
+  return [
+    `Write the weekly report for the week of ${week.start}.`,
+    'This run resumes one that stopped part-way. These analysts already answered; each answer is below exactly as it',
+    'came back, every claim with its sources. Use them as given, sources unchanged, and do not start these analysts again.',
+    ...saved.map((a) => `${a.agent} answered: ${JSON.stringify({ status: a.status, tries: a.tries, findings: a.findings })}`),
+    still.length ? `Still to run: ${still.join(', ')}. Start only those, in one response.` : 'Every analyst has answered: write the report from these findings.',
+  ].join('\n')
 }

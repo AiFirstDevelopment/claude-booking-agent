@@ -4,10 +4,13 @@
 //   --repeat 3           writes the report that many times, <out>/<week>-<n>.md and .json, and prints the runs' table
 //   --door off           step 37: the door system doesn't answer (its tool fails, as if the door were down);
 //                        the files are named <week>-door-off
+//   --resume             step 38: take up a run that stopped, from <out>/<name>/manifest.json: only the analysts not
+//                        done are started, and the coordinator is given the saved findings
+//   Each analyst's findings are saved to <out>/<name>/<agent>.json as they arrive, with manifest.json beside them.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { ReportAgent, type ReportRun, ReportWeek, runsTable, sourcesTable } from './report.ts'
+import { ReportAgent, ResumeRefused, type ReportRun, ReportWeek, RunStore, runsTable, sourcesTable } from './report.ts'
 
 const { values } = parseArgs({
   options: {
@@ -15,6 +18,7 @@ const { values } = parseArgs({
     out: { type: 'string', default: 'reports' },
     repeat: { type: 'string', default: '1' },
     door: { type: 'string', default: 'on' },
+    resume: { type: 'boolean', default: false },
   },
 })
 const repeat = Number(values.repeat)
@@ -27,9 +31,18 @@ const runs: ReportRun[] = []
 for (let n = 1; n <= repeat; n++) {
   const week = ReportWeek.read(join('evals', 'report', `week-${values.week}.json`))
   week.door.available = !doorOff
-  const run = await new ReportAgent(week).write()
-  runs.push(run)
   const name = `${values.week}${doorOff ? '-door-off' : ''}${repeat === 1 ? '' : `-${n}`}`
+  const store = new RunStore(join(values.out, name))
+  let run: ReportRun
+  try {
+    run = await new ReportAgent(week, undefined, undefined, store).write(values.resume)
+  } catch (error) {
+    if (!(error instanceof ResumeRefused)) throw error
+    console.error(error.message)
+    process.exit(1)
+  }
+  if (run.resumed) console.log(`Resumed from ${store.manifestPath}: ${run.resumed.join(', ') || 'no analyst'} read from their files, not started again.`)
+  runs.push(run)
   writeFileSync(join(values.out, `${name}.md`), run.markdown)
   writeFileSync(join(values.out, `${name}.json`), JSON.stringify(run, null, 2) + '\n')
   console.log(run.markdown)
