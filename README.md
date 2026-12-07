@@ -358,6 +358,19 @@ rules made the difference and the examples added nothing measurable. The other s
 (`evals/2026-12-07T0020-...-single-guided.md`) passed 48 of 51, the same as step 21's run, with the same three
 `late-cancel` chats.
 
+## Claude Code on this repository
+
+From step 23, the repository has a `CLAUDE.md`, which Claude Code reads at the start of every session in this folder:
+what the project is, the commands, and the rules a change must keep (tests never call the model and use the two fakes
+in `test/`; a rule the studio needs goes in code, not only in a prompt; every step is one commit; no key in any file).
+It imports the testing notes, `docs/testing.md`, with `@docs/testing.md`. It is in git, so every clone gets the same
+instructions; notes of your own go in `CLAUDE.local.md`, which `.gitignore` keeps out of git. In a session,
+`/context all` lists the files that loaded under Memory files, and `/memory` opens them to edit. `npm test` checks
+that `CLAUDE.md` stays under 60 lines, that every `@` import in it names a file in the repository, and that
+`CLAUDE.local.md` is ignored. The members' agent reads none of it: it runs with `settingSources: []` (step 15), so a
+member's chat is never steered by a developer's notes, and a test checks that too.
+See Anthropic's docs on [memory](https://code.claude.com/docs/en/memory).
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -369,6 +382,9 @@ git switch -c my-agent start
 git checkout step-01 -- test
 npm test
 ```
+
+A step that adds a test file also adds it to `npm test` in `package.json` (step 23 is the first), so take
+`package.json` with the tests: `git checkout step-23 -- test package.json`.
 
 After your change:
 
@@ -411,6 +427,7 @@ returns to the finished agent.
 | 20 | Sessions, resumed and forked: the chat saved beside its session after each reply, resumed after a restart, and the last message edited on a fork, the original kept | [Work with sessions](https://code.claude.com/docs/en/agent-sdk/sessions), [TypeScript reference](https://code.claude.com/docs/en/agent-sdk/typescript), [Persist sessions to external storage](https://code.claude.com/docs/en/agent-sdk/session-storage) |
 | 21 | A hand-off the front desk can act on: a ticket with the member, a category, the booking and what to do, its values checked in code; every failure says whether trying again can work | [Strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use), [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools), [Errors](https://platform.claude.com/docs/en/api/errors), [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs), [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) |
 | 22 | Rules and worked examples in the prompt: four hand-off rules and worked examples of them in the system prompt, `find_member` by name giving only a count, and the eval run with the plain prompt, the rules alone, and both | [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices), [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) |
+| 23 | Instructions the whole team gets: a project `CLAUDE.md` with the commands and the rules a change must keep, the testing notes imported with `@docs/testing.md`, `CLAUDE.local.md` kept out of git, and a test that the members' agent still reads none of it | [Memory](https://code.claude.com/docs/en/memory) |
 
 ## License
 
