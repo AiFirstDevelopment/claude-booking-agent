@@ -3,6 +3,8 @@
 // ticket's id in the day's file; results matched by custom_id, since they come back in any order; only the requests
 // that hit a server error or expired are sent again. The members' chat and the pull-request review stay on the
 // Messages API and Claude Code: someone waits for each of their answers.
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type Anthropic from '@anthropic-ai/sdk'
 import { EFFORT, MODEL } from './agent.ts'
 import { CATEGORIES, type Category, type Studio, type Ticket } from './studio.ts'
@@ -67,7 +69,7 @@ export interface SortRun {
   resend: string[]
   /** Ids a person has to look at: a request the API refused as invalid (it would fail the same way again), a batch
    * canceled by someone, or an answer that is not a sort. */
-  forPerson: { id: string; why: string }[]
+  forPerson: { id: string; why: string; sort?: Sort }[]
   usage: Usage
   seconds: number
 }
@@ -312,4 +314,45 @@ export function runsTable(runs: { name: string; record: RunRecord }[]): string {
     '|---|---|---|---|---|---|---|',
     ...rows,
   ].join('\n')
+}
+
+// Step 34: the sort's own confidence routes a ticket to a person only once it has been checked against the hand-sorted
+// tickets (npm run sort-check, src/sort-check.ts). Until then the label is ignored.
+
+export type Confidence = Sort['confidence']
+/** Lowest first: a threshold of medium routes low and medium. */
+export const CONFIDENCES: Confidence[] = ['low', 'medium', 'high']
+
+/** Where npm run sort-check writes the checked threshold. Nothing else writes it. */
+export const THRESHOLD_FILE = join('overnight', 'threshold.json')
+
+/** The checked threshold, or undefined when there is no file: then the confidence routes nothing. */
+export function readThreshold(file = THRESHOLD_FILE): Confidence | undefined {
+  if (!existsSync(file)) return undefined
+  const { threshold } = JSON.parse(readFileSync(file, 'utf8')) as { threshold?: string }
+  if (threshold !== 'low' && threshold !== 'medium') throw new OvernightError(`${file} gives the threshold ${threshold}: only low or medium.`)
+  return threshold
+}
+
+/**
+ * The night's run with every sort at or below the checked threshold moved to a person, its sort kept beside it for
+ * them. Without a threshold, the run as it was: an unchecked confidence routes nothing.
+ */
+export function routeToPerson(run: SortRun, threshold: Confidence | undefined): SortRun {
+  if (!threshold) return run
+  const at = CONFIDENCES.indexOf(threshold)
+  const low = run.sorted.filter((s) => CONFIDENCES.indexOf(s.confidence) <= at)
+  if (low.length === 0) return run
+  return {
+    ...run,
+    sorted: run.sorted.filter((s) => CONFIDENCES.indexOf(s.confidence) > at),
+    forPerson: [
+      ...run.forPerson,
+      ...low.map(({ id, ...sort }) => ({
+        id,
+        why: `The sort's confidence is ${sort.confidence}, at or below the checked threshold (${threshold}): for a person.`,
+        sort,
+      })),
+    ],
+  }
 }

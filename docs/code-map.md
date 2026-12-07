@@ -49,8 +49,8 @@ the hook does with the coordinator's own calls.
 
 | Name | Kind | Used by |
 |---|---|---|
-| `MODEL` | constant | `src/main.ts`, `src/eval-main.ts`, `src/web-main.ts`, `src/overnight.ts`, `src/overnight-main.ts`, `test/agent.test.ts` |
-| `EFFORT` | constant | `src/eval-main.ts`, `src/overnight.ts`, `src/overnight-main.ts`, `test/agent.test.ts` |
+| `MODEL` | constant | `src/main.ts`, `src/eval-main.ts`, `src/web-main.ts`, `src/overnight.ts`, `src/overnight-main.ts`, `src/sort-check-main.ts`, `test/agent.test.ts` |
+| `EFFORT` | constant | `src/eval-main.ts`, `src/overnight.ts`, `src/overnight-main.ts`, `src/sort-check-main.ts`, `test/agent.test.ts` |
 | `MAX_TOKENS` | constant | none outside this file |
 | `RETRY_MAX_TOKENS` | constant | `test/agent.test.ts` |
 | `MAX_TOOL_ROUNDS` | constant | `test/agent.test.ts` |

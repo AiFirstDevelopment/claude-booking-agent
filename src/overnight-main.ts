@@ -7,6 +7,7 @@
 //   --due 07:00          when the morning shift starts, the day after the tickets' day (07:00 unless given)
 //   --out overnight      where the run is written, <out>/<day>[-label].json; --label names it
 //   --max-usd 2          --one-by-one starts no new call once the calls so far have cost that much
+// A sort at or below the threshold npm run sort-check wrote (overnight/threshold.json, step 34) goes to a person.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -20,6 +21,8 @@ import {
   dueFor,
   mergeResend,
   readSort,
+  readThreshold,
+  routeToPerson,
   sampleTickets,
   sortParams,
   type SortRun,
@@ -124,6 +127,14 @@ if (mode === 'sample') {
   console.log(`${tickets.length - skipped} Messages API calls in ${seconds.toFixed(0)} s: $${costUsd(used, MODEL, false).toFixed(4)}.`)
   write(outFile(values.label ?? 'one-by-one'), record({ seconds, skipped, sorted, forPerson }, used, false))
 } else {
+  // Step 34: the sort's confidence routes tickets to a person only once npm run sort-check has checked it. Read before
+  // anything is sent, so a bad file stops the night before the batch is paid for, not after.
+  let threshold: ReturnType<typeof readThreshold>
+  try {
+    threshold = readThreshold()
+  } catch (error) {
+    fail(`Can't read the checked threshold: ${(error as Error).message}`)
+  }
   const submittedAt = localNow()
   const due = dueFor(day, values.due)
   console.log(dueCheck(submittedAt, due).message)
@@ -140,6 +151,8 @@ if (mode === 'sample') {
   } else {
     run = await sortTickets(studio, tickets, client, { log })
   }
+  run = routeToPerson(run, threshold)
+  console.log(threshold ? `Checked threshold: ${threshold} and below go to a person.` : 'No checked threshold: the confidence routes nothing.')
   console.log(
     `${run.sorted.length} sorted, ${run.resend.length} to send again (--resend), ${run.forPerson.length} for a person, ` +
       `in ${run.seconds.toFixed(0)} s: $${costUsd(run.usage, MODEL, true).toFixed(4)} (one by one: $${costUsd(run.usage, MODEL, false).toFixed(4)}).`,

@@ -847,6 +847,94 @@ probably at 22:00; that `--sample 3` makes three Messages calls and no batch; th
 the member and the schema, and no tools; that nothing in the members' chat or the review uses the Batches API; and that
 the table above is the committed runs. No earlier test changed.
 
+## Is the overnight sort right?
+
+Before the morning shift trusts the overnight sort, the studio checks it against tickets whose right answer was fixed
+first ([Define success criteria and build evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests),
+[Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)).
+
+- **A labelled set that looks like the real days.** `evals/sort-check/labeled.json` holds 120 invented tickets over one
+  week, more late cancellations than anything else and at least 10 of every category: "Design evals that mirror your
+  real-world task distribution". Each ticket was written to a category and an urgency fixed first, and that is its
+  label, committed before any sort ran. The labels are the writer's intent, not a person's later judgment; a second
+  reader, given each ticket without its label, flagged the ones whose text fitted another category or urgency, and
+  those were rewritten. In 20 tickets the booking agent filed the hand-off under the wrong category, as it sometimes
+  does, so the sort has something to put right.
+- **The score is code.** `npm run sort-check` compares each sort with its label: no model grades it, and no person
+  ("slow and expensive. Avoid if possible.").
+- **A row a category.** One overall figure would hide a category the sort gets wrong (step 17's lesson again), so the
+  table has a row for each, with what it was given instead. A category with fewer than 10 hand-sorted tickets says
+  nothing, so the check refuses to run.
+- **The sort's confidence, checked before it is used.** The sort says how sure it is. The check counts how often each
+  confidence is right; only if the sorts above a threshold are right 95% of the time and those at or below it are right
+  20 points less often, over at least 5 sorts, does it write `overnight/threshold.json`, and then `npm run overnight`
+  sends every ticket at or below it to a person. With no file, the confidence routes nothing. Checking the model's own
+  label against a hand-sorted set is the studio's practice, not something the docs state; the post says graders
+  "should be closely calibrated with human experts".
+- **The weekly read.** The post says to "sample transcripts to read weekly". `npm run weekly-sample` picks a few of the
+  week's sorted tickets from every category, drawn at random and seeded by the week, so the rare categories are read
+  too, not just the common ones; drawing from every category is the studio's practice.
+
+Try it (the first needs no key; the second sorts the 120 tickets as one batch on yours):
+
+```bash
+npm run sort-check -- --threshold
+```
+
+```bash
+npm run sort-check -- --run
+```
+
+### The real run
+
+The 120 labelled tickets were sorted as one batch three times (three runs of the same set), on `claude-opus-5-5` at
+effort `low`, in `evals/sort-check/runs/`: 120 of 120 sorted each time, in 92 seconds, for $0.42 to $0.43 a run, $1.26
+in all.
+
+| Category | Hand-sorted tickets | Right, of 3 runs | Wrong | Given instead |
+|---|---|---|---|---|
+| late_cancellation | 26 | 78 of 78 (100%) | 0 | - |
+| refund | 16 | 46 of 48 (96%) | 2 | complaint 2 |
+| membership | 18 | 54 of 54 (100%) | 0 | - |
+| complaint | 14 | 42 of 42 (100%) | 0 | - |
+| booking_problem | 22 | 66 of 66 (100%) | 0 | - |
+| asks_for_person | 12 | 36 of 36 (100%) | 0 | - |
+| other | 12 | 33 of 36 (92%) | 3 | membership 3 |
+| all | 120 | 355 of 360 (99%) | 5 | |
+
+Urgent right: 316 of 360 (88%). Filed under the wrong category by the booking agent: 20 tickets, put right in 55 of 60 sorts.
+
+| The sort's confidence | Sorts | Category and urgency right |
+|---|---|---|
+| high | 221 | 211 (95%) |
+| medium | 138 | 101 (73%) |
+| low | 1 | 1 (100%) |
+
+If low went to a person: 1 of 360 sorts (0%), catching 0 of the 47 wrong.
+If low and medium went to a person: 139 of 360 sorts (39%), catching 37 of the 47 wrong.
+
+Overall the sort gives the right category 99% of the time; the rows show where the rest went. Of the 20 tickets the
+booking agent filed under the wrong category, the sort put 55 of 60 sorts right; its five misses kept the filed
+category: one refund left as a complaint in two runs, and one "other" ticket left as membership in all three. Urgency is weaker, 88%, and 43
+of its 44 misses call a ticket urgent that isn't. 34 of those are late cancellations: 15 of a class later the same
+day, which the sort's prompt names as urgent ("a class today") though it is over by the morning, and 19 of a class
+the next day after the morning, which the prompt's "early tomorrow" doesn't cover. The label asks only whether the morning
+shift must act before the first class. That is a finding about the prompt, for a later step; this step only measures it.
+
+The confidence: high sorts were right 95% of the time (211 of 221, just over the 95% bar), medium ones 73%, and the sort said low once. So
+low alone routes almost nothing, and the check backs medium: `npm run sort-check` writes `overnight/threshold.json`
+with `medium`, and the overnight sort then sends medium and low to a person, 39% of the sorts, catching 37 of the 47
+wrong.
+
+`npm test` runs none of it for real. On small labelled sets and runs in a temp folder it checks that the command
+prints a row for every category, so a bad one shows beside a good total; that a category under 10 hand-sorted tickets
+fails the check, naming it; that a ticket the run didn't sort counts as wrong; that without `overnight/threshold.json`
+nothing is routed by confidence and with it, every sort at or below it goes to a person; that the check writes the file
+only when the confidence is backed (not when the sorts at or below the threshold are right almost as often as the
+rest) and removes it when it no longer is; that the weekly sample holds every category
+the week has, the one rare ticket included; that the label is never sent to the sort; and that the table above is the
+committed runs, scored in code. No earlier test changed.
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -894,6 +982,10 @@ step 22's name lookup that came after `step-32`
 (`git checkout step-33 -- test package.json evals README.md docs/code-map.md src/tools.ts`), then write
 `src/overnight.ts` and `src/overnight-main.ts` (`sortTickets`, `sampleTickets`, `toResend`, `dueCheck`, `runsTable`)
 until they pass.
+Step 34 checks the sort: take its tests, the labelled set and the runs, with the code map's new rows
+(`git checkout step-34 -- test package.json evals README.md docs/code-map.md`), then write `src/sort-check.ts`,
+`src/sort-check-main.ts`, `src/weekly-sample.ts`, `src/weekly-sample-main.ts`, `readThreshold` and `routeToPerson` in
+`src/overnight.ts`, and the threshold read in `src/overnight-main.ts` until they pass.
 
 After your change:
 
@@ -947,6 +1039,7 @@ returns to the finished agent.
 | 31 | A review on every pull request: `claude -p` in GitHub Actions against criteria that say what to report and what to skip, findings as JSON in a schema, each with its rule, posted as inline comments; a later push gets only new findings, checked in code; only for the repository's own branches | [Run Claude Code programmatically](https://code.claude.com/docs/en/headless), [Claude Code GitHub Actions](https://code.claude.com/docs/en/github-actions), [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) |
 | 32 | A second reviewer that never saw the change: one `claude -p` a changed file and one across them, started together; a `confidence` on every finding, `low` ones listed for a person in one summary comment, never inline; and an eval of six planted problems reviewed by the session that wrote them, by a fresh `claude -p`, and by the passes | [Best practices](https://code.claude.com/docs/en/best-practices), [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) |
 | 33 | The overnight sort: the day's tickets sorted for the morning shift as one Message Batch at half the price, one request a ticket with its id as `custom_id`, results matched by id, only server errors and expired requests sent again, a sample on the Messages API first, and when to submit so the morning can count on it | [Batch processing](https://platform.claude.com/docs/en/build-with-claude/batch-processing), [Pricing](https://platform.claude.com/docs/en/about-claude/pricing), [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) |
+| 34 | Is the overnight sort right? 120 tickets labelled before any sort, the sort scored in code with a row a category, its own confidence used to route tickets to a person only once checked against them, and a weekly read from every category | [Define success criteria and build evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests), [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) |
 
 ## License
 
