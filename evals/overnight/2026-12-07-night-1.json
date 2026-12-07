@@ -1,0 +1,306 @@
+{
+  "day": "2026-12-07",
+  "mode": "batch",
+  "model": "claude-opus-5-5",
+  "effort": "low",
+  "tickets": 40,
+  "submittedAt": "2026-12-07T14:48",
+  "due": "2026-12-08T07:00",
+  "dueCheck": {
+    "hours": 16.2,
+    "canCount": false,
+    "message": "Submitted 16.2 hours before 2026-12-08T07:00: the morning will only probably have it (most batches end within an hour; only 24 hours is promised)."
+  },
+  "usage": {
+    "input": 36538,
+    "output": 6366
+  },
+  "costUsd": 0.1367,
+  "oneByOneCostUsd": 0.2735,
+  "batchId": "msgbatch_01YS8x9i5ffSpwvzw9z5XgRQ",
+  "sorted": [
+    {
+      "id": "t-2026-12-07-01",
+      "category": "late_cancellation",
+      "urgent": true,
+      "draft_reply": "Hi Ana, thanks for letting us know about your work trip. Your Tuesday 07:00 yoga class is now less than 24 hours away, so it can't be cancelled through the app, but our front desk team is reviewing your request and will get back to you shortly about the booking and your credit. Safe travels!",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-02",
+      "category": "membership",
+      "urgent": false,
+      "draft_reply": "Hi Ben, thanks for getting in touch! Your account currently has no class credits left, so you'll need a new class pack before you can book spin. We'll send you the class pack options and prices, and how to buy one, shortly. Once your pack is on your account you can book spin as usual. If you have a particular spin class in mind, let us know which one and we'll help you get booked in.",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-03",
+      "category": "asks_for_person",
+      "urgent": false,
+      "draft_reply": "Hi, thanks for your interest in a corporate membership at Juniper Street Studio! A member of our front desk team would be happy to talk it through with you. Could you share the best email address or phone number to reach you, along with your company name and roughly how many people you'd like to include? We'll get back to you as soon as we can.",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-04",
+      "category": "refund",
+      "urgent": false,
+      "draft_reply": "Hi Chloe, thank you for letting us know, and we're sorry you were unwell. We've passed your request to have the credit returned for the Saturday pilates class you missed (booking b-14) to the front desk team. They'll review it and get back to you soon. We hope you're feeling better!",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-05",
+      "category": "complaint",
+      "urgent": true,
+      "draft_reply": "Hi Sam, thank you for letting us know about the cold shower in Studio A after this morning's yoga, and sorry for the unpleasant end to your class. We've passed this on so the hot water can be checked before tomorrow's 07:00 class. We'll let you know if there's anything further. — Juniper Street Studio front desk",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-06",
+      "category": "booking_problem",
+      "urgent": false,
+      "draft_reply": "Hi Sam, thanks for letting us know. We're sorry for the mix-up with your strength class booking. We're checking your booking now. We'll make sure it's on the right day and get back to you to confirm. If you have the confirmation message handy, feel free to send it over.",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-07",
+      "category": "other",
+      "urgent": false,
+      "draft_reply": "Hi Ana, thanks for getting in touch, and what a lovely idea for a gift! We're checking the details on gift cards at Juniper Street Studio, including whether they're available and how to buy one, and we'll get back to you shortly with everything you need. Best wishes, the Juniper Street Studio front desk",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-08",
+      "category": "refund",
+      "urgent": true,
+      "draft_reply": "Hi, thank you for letting us know, and sorry for the trouble. We'd like to look into the charges on your class pack straight away. Could you send us the email address or name you used when buying it, plus the date and amount of each charge (the last four digits of the card help too)? Once we can find your purchase, the front desk will check whether it was charged twice and get back to you about next steps. Juniper Street Studio front desk",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-09",
+      "category": "late_cancellation",
+      "urgent": true,
+      "draft_reply": "Hi Chloe, I'm sorry to hear your child is unwell. We hope they feel better soon. Since tonight's 18:00 pilates is less than 24 hours away, the cancellation needs to be reviewed by our front desk team. We'll look at your booking and get back to you as soon as possible about the booking and your credit. Thank you for letting us know.",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-10",
+      "category": "asks_for_person",
+      "urgent": false,
+      "draft_reply": "Hi Ben, thanks for reaching out to Juniper Street Studio. You asked to speak with someone from our team, and we'll give you a call back shortly. If it's easier, feel free to reply here and let us know what it's about so we can have everything ready when we talk. Speak soon!",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-11",
+      "category": "membership",
+      "urgent": false,
+      "draft_reply": "Hi Sam, thanks for letting us know about your travels in January and February. We've passed your request to pause your membership for those two months to the front desk team. They'll check how a pause works for your membership and get back to you with the details and next steps. You currently have 3 credits on your account. We'll be in touch soon. Juniper Street Studio",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-12",
+      "category": "complaint",
+      "urgent": false,
+      "draft_reply": "Hi Ana, thank you for letting us know that Saturday's spin class started late and ran short. I'm sorry it wasn't the full class you expected. I've passed your feedback on to our studio manager, who will look into it. We'll be in touch if we need any more details from you.",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-13",
+      "category": "other",
+      "urgent": false,
+      "draft_reply": "Hi there, thanks for getting in touch, and welcome ahead of your first class! We're checking the best parking options near the studio and will get back to you shortly with the details. If you let us know which class you're coming to, we can also tell you how early to arrive. See you soon!",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-14",
+      "category": "refund",
+      "urgent": false,
+      "draft_reply": "Hi Sam, thanks for letting us know you bought the 10-class pack by mistake when you meant to get the 5-class pack. We've passed your request to swap the pack on to the front desk team. They'll review it and get back to you as soon as they can. Thanks for your patience! – Juniper Street Studio",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-15",
+      "category": "booking_problem",
+      "urgent": false,
+      "draft_reply": "Hi Chloe, thanks for letting us know. We're sorry you're having trouble booking tomorrow's 12:00 spin class. We're checking the number of places available in that class now and will get back to you as soon as we know whether there's a spot. If there is one, we'll help you get booked in. Best wishes, Juniper Street Studio",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-16",
+      "category": "late_cancellation",
+      "urgent": true,
+      "draft_reply": "Hi Ana, thanks for letting us know about your doctor's appointment. Because your request came in less than 24 hours before tomorrow's 12:00 spin class, the front desk needs to review the cancellation. We'll look at it this morning, before the class, and let you know what we decide. Thanks for your patience!",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-17",
+      "category": "other",
+      "urgent": false,
+      "draft_reply": "Hi Sam, thanks for your message! Yes, you're welcome to bring your own mat to class. See you at the studio soon! – Juniper Street Studio front desk",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-18",
+      "category": "complaint",
+      "urgent": false,
+      "draft_reply": "Hello, thank you for letting us know about your experience at our reception desk, and I'm sorry it wasn't a good one. Everyone who visits Juniper Street Studio should be treated with courtesy. I've passed your message to our studio manager, who will look into it. If you can share a little more, such as the day and roughly what time you were here, it will help them follow up. Thank you again for telling us. Juniper Street Studio front desk",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-19",
+      "category": "refund",
+      "urgent": true,
+      "draft_reply": "Hi Ben, thanks for letting us know about Thursday's strength class. We're sorry it was cancelled on our side. We're looking into your account and the credit you lost for that class. We'll check our records and get back to you shortly with what we find. Thanks for your patience! – Juniper Street Studio front desk",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-20",
+      "category": "membership",
+      "urgent": false,
+      "draft_reply": "Hi Chloe, thanks for getting in touch about adding your partner to your membership! We'd be happy to go through the options for a second member with you. One of our front desk team will follow up shortly with the details of what's available and how it would work for the two of you. Best, Juniper Street Studio",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-21",
+      "category": "asks_for_person",
+      "urgent": false,
+      "draft_reply": "Hi Sam, thanks for getting in touch with Juniper Street Studio. You asked to speak with someone from our team, so we'll give you a call back today. If it's easier, just reply here with what you need help with and we'll pick it up from there. Talk soon!",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-22",
+      "category": "booking_problem",
+      "urgent": true,
+      "draft_reply": "Hi Ana, thanks for letting us know about the double booking for Tuesday's 07:00 yoga class. We're checking your bookings now. Our records aren't showing the two bookings you're seeing, so we want to make sure your place in the class is secure and that your credits are correct. We'll get back to you as soon as we've confirmed, ideally before class. If you can, a screenshot of what you're seeing would help. Thanks for your patience! – Juniper Street Studio",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-23",
+      "category": "other",
+      "urgent": false,
+      "draft_reply": "Hello, and thank you for getting in touch about your 14-year-old. We'd be glad to help. Our front desk is confirming the details of our age policy for under-16s, including which classes are open to them and whether a parent or guardian needs to give consent or attend. We'll get back to you shortly with the full answer. Best wishes, Juniper Street Studio",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-24",
+      "category": "complaint",
+      "urgent": true,
+      "draft_reply": "Hi Sam, thank you for letting us know, and we're sorry the bike room was so hot during the 12:00 spin class. We're also sorry to hear you felt faint. We hope you're feeling better now. We've asked our maintenance team to check the air conditioning in the bike room. If you're still feeling unwell, please look after yourself and seek medical advice. Let us know if there's anything else we can do. — Juniper Street Studio front desk",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-25",
+      "category": "late_cancellation",
+      "urgent": false,
+      "draft_reply": "Hi Ben, thanks for letting us know you couldn't make it to the 19:00 strength class on 7 December because of work. Because you got in touch less than 24 hours before the class, the booking couldn't be cancelled online, so the front desk decides these cases. We're looking into your booking now and will get back to you soon about what happens with it. Thanks for your patience. Juniper Street Studio",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-26",
+      "category": "other",
+      "urgent": false,
+      "draft_reply": "Hi Chloe, thanks for letting us know about your blue water bottle left in Studio B after pilates. We'll check our lost property this morning and get back to you as soon as we know whether it's been handed in. If it has, you can pick it up from the front desk on your next visit. Best wishes, Juniper Street Studio",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-27",
+      "category": "booking_problem",
+      "urgent": false,
+      "draft_reply": "Hi Sam, thanks for letting us know about the error on the booking page. We're checking whether your class pack payment went through and will get back to you shortly to confirm. Please don't try paying again until we've confirmed, so you aren't charged twice. – Juniper Street Studio front desk",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-28",
+      "category": "refund",
+      "urgent": false,
+      "draft_reply": "Hi Ana, thank you for letting us know, and sorry for the confusion about the room change. We understand you went to Studio A while the class had been moved to Studio B, so you weren't able to attend. Our front desk team is reviewing your booking and will get back to you shortly about the class credit.",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-29",
+      "category": "asks_for_person",
+      "urgent": false,
+      "draft_reply": "Hello, and thank you for your interest in hiring Juniper Street Studio for your event. A member of our team will call you back on the number you gave us to talk through your plans, dates and what you have in mind. We look forward to speaking with you. Best wishes, the Juniper Street Studio front desk",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-30",
+      "category": "membership",
+      "urgent": false,
+      "draft_reply": "Hi Sam, thanks for letting us know, and good luck with the move! We've received your request to cancel your membership. A member of our front desk team will confirm the next steps for cancelling and the timing. Our records show you currently have 3 credits on your account and no upcoming bookings. We'll be in touch shortly with the details. – Juniper Street Studio",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-31",
+      "category": "complaint",
+      "urgent": true,
+      "draft_reply": "Hi Ben, thank you for letting us know about the loose strap on the reformer tonight, and we're sorry you had such a scare. We're glad you didn't fall. We're taking that reformer out of use so it can be checked before anyone uses it again. If you were hurt at all, please let us know. A member of our team will follow up with you once it has been checked. — Juniper Street Studio front desk",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-32",
+      "category": "late_cancellation",
+      "urgent": true,
+      "draft_reply": "Hi Chloe, thanks for letting us know about your meeting moving to 07:00. Because tomorrow's 07:00 yoga class is less than 24 hours away, the cancellation needs to be reviewed by our front desk team. We'll look at your booking first thing this morning before the class and get back to you shortly. Thanks for your patience! - Juniper Street Studio",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-33",
+      "category": "other",
+      "urgent": false,
+      "draft_reply": "Hi Sam, thanks so much for reaching out. It's lovely to hear you enjoyed Monday's strength class! We'll check who taught that session and get back to you with the instructor's name. We're also happy to pass your thanks along to them. Best, Juniper Street Studio",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-34",
+      "category": "membership",
+      "urgent": false,
+      "draft_reply": "Hi Ana, thanks for getting in touch! You currently have 5 credits on your account. We're checking the exact rule on whether and when unused credits expire, and we'll get back to you shortly with the details so you can plan around your month away. Have a great trip! – Juniper Street Studio front desk",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-35",
+      "category": "booking_problem",
+      "urgent": false,
+      "draft_reply": "Hi, thanks for getting in touch, and sorry you're having trouble seeing your booking. You mentioned you may have booked with a work email address. Could you send us that address, along with your full name and the class (date and time) you booked? Once we have those, we'll find your account and get back to you.",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-36",
+      "category": "refund",
+      "urgent": true,
+      "draft_reply": "Hi Sam, thanks for letting us know about the drop-in charge. It looks like you may have been charged $25 instead of the member price of $18. Our front desk team is reviewing the charge now and will get back to you shortly with an update. Thanks for your patience!",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-37",
+      "category": "other",
+      "urgent": false,
+      "draft_reply": "Hi Ben, thanks for asking about protein drinks after your strength class! Let me check what we currently have available at the studio, and I'll get back to you shortly. — Juniper Street Studio front desk",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-38",
+      "category": "complaint",
+      "urgent": false,
+      "draft_reply": "Hi Chloe, thank you for letting us know about the 18:00 Pilates class, and we're sorry you had to share a reformer. That's not the experience we want for you. We're checking the booking count for that class and passing this on to our studio manager so we can find out what happened and stop it happening again. We'll be in touch once we've looked into it. — Juniper Street Studio front desk",
+      "confidence": "high"
+    },
+    {
+      "id": "t-2026-12-07-39",
+      "category": "late_cancellation",
+      "urgent": true,
+      "draft_reply": "Hi Sam, sorry to hear about the flat tyre! We've received your request to cancel your 12:00 spin class today. As it's within 24 hours of the class, the front desk needs to review it, and we'll get back to you this morning, before your class, about the booking and your credit. Thanks for letting us know in advance. Juniper Street Studio",
+      "confidence": "medium"
+    },
+    {
+      "id": "t-2026-12-07-40",
+      "category": "asks_for_person",
+      "urgent": false,
+      "draft_reply": "Hi Ana, thanks for getting in touch with Juniper Street Studio. You asked to speak with someone about your account, and a member of our front desk team will call you back this morning. If there's anything you'd like us to look at before then, just reply here and we'll have it ready when we call.",
+      "confidence": "high"
+    }
+  ],
+  "resend": [],
+  "forPerson": [],
+  "seconds": 152.531
+}

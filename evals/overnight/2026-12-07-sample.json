@@ -1,0 +1,54 @@
+{
+  "day": "2026-12-07",
+  "mode": "sample",
+  "model": "claude-opus-5-5",
+  "effort": "low",
+  "tickets": 40,
+  "results": [
+    {
+      "id": "t-2026-12-07-01",
+      "sort": {
+        "category": "late_cancellation",
+        "urgent": true,
+        "draft_reply": "Hi Ana, thanks for letting us know about your work trip. Because tomorrow's 07:00 yoga class is less than 24 hours away, the cancellation has to be reviewed by our front desk. We're looking into your booking now and will get back to you shortly about whether it can be cancelled and what happens to your credit. Safe travels! – Juniper Street Studio",
+        "confidence": "medium"
+      },
+      "usage": {
+        "input": 947,
+        "output": 316
+      }
+    },
+    {
+      "id": "t-2026-12-07-02",
+      "sort": {
+        "category": "membership",
+        "urgent": false,
+        "draft_reply": "Hi Ben, thanks for getting in touch! You currently have no class credits left, so you'll need to buy a class pack before you can book spin. You can buy one at the front desk or ask us here, and we'll walk you through the pack options and prices that suit you. Once your credits are added, you can book your spin class as usual. Let us know which works best for you!",
+        "confidence": "high"
+      },
+      "usage": {
+        "input": 920,
+        "output": 144
+      }
+    },
+    {
+      "id": "t-2026-12-07-03",
+      "sort": {
+        "category": "asks_for_person",
+        "urgent": false,
+        "draft_reply": "Hi, thanks for your interest in a corporate membership at Juniper Street Studio! One of our team would be glad to talk it through with you. Could you share the best email or phone number to reach you, plus your company name and roughly how many people you're thinking of including? We'll get back to you as soon as we can.",
+        "confidence": "high"
+      },
+      "usage": {
+        "input": 868,
+        "output": 132
+      }
+    }
+  ],
+  "usage": {
+    "input": 2735,
+    "output": 592
+  },
+  "costUsd": 0.0228,
+  "oneByOneCostUsd": 0.0228
+}

@@ -776,6 +776,77 @@ scope and the schema asks for `confidence`; that the scorer credits a finding on
 every planted patch applies and holds its problem; and that the table above is the committed runs, scored in code. No
 earlier test changed.
 
+## The overnight sort
+
+Since step 21 every hand-off is a ticket, and by evening the front desk has dozens. Each night the studio sorts the
+day's tickets for the morning shift, which starts at 07:00: for each, a category from step 21's list, whether it is
+urgent, a reply draft for a person to check, and how sure the sort is, as JSON in a schema
+([Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)).
+
+- **A batch, because nobody waits.** A member waits for each answer in the chat, and a developer waits for step 31's
+  review before merging, so both stay on the Messages API and Claude Code. Nobody waits for the night's sort, so it
+  runs as one [Message Batch](https://platform.claude.com/docs/en/build-with-claude/batch-processing), "reducing costs by
+  50 percent", with "most batches completing within 1 hour".
+- **When to submit.** The docs promise results only "when all messages have completed or after 24 hours, whichever comes
+  first", and "Batches expire if processing does not complete within 24 hours". So the command says whether the morning
+  can count on the batch (submitted 24 hours or more before `--due`, 07:00 unless given) or only probably has it. The
+  studio accepts "probably": a ticket the sort didn't reach is worked by hand, as before step 33.
+- **One request a ticket.** `src/overnight.ts` sends each ticket as its own request, its `custom_id` the ticket's id in
+  the day's file (`evals/tickets/<day>.json`, each ticket `{ id, at, ticket }`, since a ticket in the studio has no id of
+  its own). An id that doesn't fit `^[a-zA-Z0-9_-]{1,64}$`, or appears twice, is refused before anything is sent. It
+  polls the batch until `processing_status` is `ended` and puts each result on its ticket by `custom_id`: "Batch
+  results can be returned in any order".
+- **Everything in the prompt.** Each request is one Messages call: it can't stop to let the studio run a tool and go
+  on. So the ticket and the member's record (credits, bookings) go into the request itself, and the request has no
+  tools.
+- **A sample first.** A batch reports an invalid request only once the whole batch has ended, so the docs say to
+  "verify your request shape with the Messages API first". `--sample 3` sends the first three tickets that way, one
+  call each, and no batch.
+- **Failures sent again alone.** An `expired` request, or one `errored` with a server error, is sent again by
+  `--resend`, in a new batch of only those. An `invalid_request_error` would fail the same way again ("Request body
+  must be fixed before re-sending request"), so it is listed for a person with its message; so is a canceled request,
+  and an answer that isn't a sort. Errored, canceled and expired requests aren't billed.
+
+Try it with your key:
+
+```bash
+npm run overnight -- --sample 3
+```
+
+```bash
+npm run overnight
+```
+
+The first prints three sorts; the second sends the day's 40 tickets as one batch and writes `overnight/<day>.json`
+(ignored by git), and `npm run overnight -- --resend` sends again what that run left to resend.
+
+### The real run
+
+`evals/tickets/2026-12-07.json` holds a day's 40 invented tickets. They were sorted as one batch on three nights (three
+runs of the same day), and once as 40 Messages API calls to compare, on `claude-opus-5-5` at effort `low`, in
+`evals/overnight/`. Opus 5.5 costs $4 and $20 a million input and output tokens on the Messages API, $2 and $10 in a
+batch ([Pricing](https://platform.claude.com/docs/en/about-claude/pricing)).
+
+| Run | Sorted | Time | Input tokens | Output tokens | Cost | The same tokens one by one |
+|---|---|---|---|---|---|---|
+| night-1, one batch | 40 of 40 | 153 s | 36538 | 6366 | $0.1367 | $0.2735 |
+| night-2, one batch | 40 of 40 | 92 s | 36538 | 6075 | $0.1338 | $0.2677 |
+| night-3, one batch | 40 of 40 | 153 s | 36538 | 6113 | $0.1342 | $0.2684 |
+| one-by-one, 40 Messages API calls, 4 at a time | 40 of 40 | 28 s | 36538 | 5978 | $0.2657 | the same |
+
+Each night sorted all 40 for about $0.13, against $0.27 for the same tickets one by one: half, as the docs say. The
+batches took 92 to 153 seconds, from submission to the last result read (polled every 30 seconds); the 40 calls took
+28 seconds, four at a time. No request errored or expired, so `--resend` had nothing to send on these nights; the tests
+show what it does. The sample cost $0.0228; the whole run, $0.69.
+
+`npm test` runs none of it for real. On a stand-in for the Batches API (`test/fake-batches.ts`) it checks that results
+returned in any order land on their own tickets; that after one server error, one expired and one invalid request,
+`--resend` sends exactly the first two and lists the third for a person; that an id that can't be a `custom_id` is
+refused before any batch, naming it; that `--due 07:00` can count on the batch at 06:00 the day before and only
+probably at 22:00; that `--sample 3` makes three Messages calls and no batch; that every request carries the ticket,
+the member and the schema, and no tools; that nothing in the members' chat or the review uses the Batches API; and that
+the table above is the committed runs. No earlier test changed.
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -817,6 +888,11 @@ record and the README's cost line are measured, not written), then write `review
 Step 32 adds the passes, the confidence and the eval: take its tests and the eval's record
 (`git checkout step-32 -- test evals README.md`), then add `scope` and `confidence` to `review/criteria.md` and
 `review/findings.schema.json`, `--passes` and the routing to `scripts/review.mjs`, and write `scripts/review-eval.mjs`
+until they pass.
+Step 33 adds the overnight sort: take its tests and the runs' record, with the code map's new rows and the fix to
+step 22's name lookup that came after `step-32`
+(`git checkout step-33 -- test package.json evals README.md docs/code-map.md src/tools.ts`), then write
+`src/overnight.ts` and `src/overnight-main.ts` (`sortTickets`, `sampleTickets`, `toResend`, `dueCheck`, `runsTable`)
 until they pass.
 
 After your change:
@@ -870,6 +946,7 @@ returns to the finished agent.
 | 30 | The team's MCP servers: a read-only studio server on stdio with the timetable and open tickets as resources and two tools whose descriptions say what they return, shared with GitHub's server in a committed `.mcp.json`, its token from `${STUDIO_GITHUB_TOKEN}`; one's own experiments in user scope | [MCP](https://code.claude.com/docs/en/mcp), [MCP resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources) |
 | 31 | A review on every pull request: `claude -p` in GitHub Actions against criteria that say what to report and what to skip, findings as JSON in a schema, each with its rule, posted as inline comments; a later push gets only new findings, checked in code; only for the repository's own branches | [Run Claude Code programmatically](https://code.claude.com/docs/en/headless), [Claude Code GitHub Actions](https://code.claude.com/docs/en/github-actions), [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) |
 | 32 | A second reviewer that never saw the change: one `claude -p` a changed file and one across them, started together; a `confidence` on every finding, `low` ones listed for a person in one summary comment, never inline; and an eval of six planted problems reviewed by the session that wrote them, by a fresh `claude -p`, and by the passes | [Best practices](https://code.claude.com/docs/en/best-practices), [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) |
+| 33 | The overnight sort: the day's tickets sorted for the morning shift as one Message Batch at half the price, one request a ticket with its id as `custom_id`, results matched by id, only server errors and expired requests sent again, a sample on the Messages API first, and when to submit so the morning can count on it | [Batch processing](https://platform.claude.com/docs/en/build-with-claude/batch-processing), [Pricing](https://platform.claude.com/docs/en/about-claude/pricing), [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) |
 
 ## License
 

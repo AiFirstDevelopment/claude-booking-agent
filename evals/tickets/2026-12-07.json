@@ -1,0 +1,482 @@
+[
+  {
+    "id": "t-2026-12-07-01",
+    "at": "2026-12-07T07:42",
+    "ticket": {
+      "member_id": "m-101",
+      "category": "late_cancellation",
+      "detail": "Tuesday 07:00 yoga, 23 hours away.",
+      "booking_id": "b-11",
+      "what_to_do": "Decide whether to cancel b-11 and return the credit.",
+      "reason": "Ana has a work trip and asks to cancel tomorrow morning's yoga."
+    }
+  },
+  {
+    "id": "t-2026-12-07-02",
+    "at": "2026-12-07T08:05",
+    "ticket": {
+      "member_id": "m-102",
+      "category": "membership",
+      "detail": "Has no credits left.",
+      "booking_id": null,
+      "what_to_do": "Tell Ben the options for buying a class pack.",
+      "reason": "Ben wants to book spin but has 0 credits and asks how to buy more."
+    }
+  },
+  {
+    "id": "t-2026-12-07-03",
+    "at": "2026-12-07T08:19",
+    "ticket": {
+      "member_id": null,
+      "category": "asks_for_person",
+      "detail": "Didn't give an email.",
+      "booking_id": null,
+      "what_to_do": "Call back or reply to the chat.",
+      "reason": "A visitor asked to speak to someone about a corporate membership."
+    }
+  },
+  {
+    "id": "t-2026-12-07-04",
+    "at": "2026-12-07T08:47",
+    "ticket": {
+      "member_id": "m-103",
+      "category": "refund",
+      "detail": "Missed Saturday pilates through illness.",
+      "booking_id": "b-14",
+      "what_to_do": "Decide whether to return the credit for b-14.",
+      "reason": "Chloe was ill and asks for the credit back for a class she missed."
+    }
+  },
+  {
+    "id": "t-2026-12-07-05",
+    "at": "2026-12-07T09:02",
+    "ticket": {
+      "member_id": "m-104",
+      "category": "complaint",
+      "detail": "The Studio A shower had no hot water at 07:00.",
+      "booking_id": null,
+      "what_to_do": "Ask maintenance to check the hot water before tomorrow's 07:00 class.",
+      "reason": "Sam Lee says the shower was cold after this morning's yoga."
+    }
+  },
+  {
+    "id": "t-2026-12-07-06",
+    "at": "2026-12-07T09:15",
+    "ticket": {
+      "member_id": "m-105",
+      "category": "booking_problem",
+      "detail": "Booked Thursday strength but the confirmation shows Wednesday.",
+      "booking_id": "b-15",
+      "what_to_do": "Check b-15's class and fix it if it is the wrong day.",
+      "reason": "Sam Lee (m-105) thinks the wrong day was booked."
+    }
+  },
+  {
+    "id": "t-2026-12-07-07",
+    "at": "2026-12-07T09:31",
+    "ticket": {
+      "member_id": "m-101",
+      "category": "other",
+      "detail": "Asks whether the studio sells gift cards.",
+      "booking_id": null,
+      "what_to_do": "Tell Ana whether gift cards exist and how to buy one.",
+      "reason": "Ana wants a gift for a friend."
+    }
+  },
+  {
+    "id": "t-2026-12-07-08",
+    "at": "2026-12-07T09:58",
+    "ticket": {
+      "member_id": null,
+      "category": "refund",
+      "detail": "Gave no email; says they were charged twice for a class pack.",
+      "booking_id": null,
+      "what_to_do": "Find the double charge and refund it if it is one.",
+      "reason": "A visitor says their card was charged twice this morning."
+    }
+  },
+  {
+    "id": "t-2026-12-07-09",
+    "at": "2026-12-07T10:12",
+    "ticket": {
+      "member_id": "m-103",
+      "category": "late_cancellation",
+      "detail": "Today 18:00 pilates, 8 hours away; child is sick.",
+      "booking_id": "b-16",
+      "what_to_do": "Decide whether to cancel b-16 and return the credit.",
+      "reason": "Chloe can't come tonight because her child is sick."
+    }
+  },
+  {
+    "id": "t-2026-12-07-10",
+    "at": "2026-12-07T10:26",
+    "ticket": {
+      "member_id": "m-102",
+      "category": "asks_for_person",
+      "detail": "",
+      "booking_id": null,
+      "what_to_do": "Call Ben back.",
+      "reason": "Ben asked to talk to a person and didn't say why."
+    }
+  },
+  {
+    "id": "t-2026-12-07-11",
+    "at": "2026-12-07T10:40",
+    "ticket": {
+      "member_id": "m-104",
+      "category": "membership",
+      "detail": "Wants to pause the membership for two months.",
+      "booking_id": null,
+      "what_to_do": "Tell Sam how a pause works and set it up if allowed.",
+      "reason": "Sam Lee (m-104) is travelling January and February."
+    }
+  },
+  {
+    "id": "t-2026-12-07-12",
+    "at": "2026-12-07T11:03",
+    "ticket": {
+      "member_id": "m-101",
+      "category": "complaint",
+      "detail": "Instructor started 10 minutes late on Saturday.",
+      "booking_id": null,
+      "what_to_do": "Pass it to the studio manager.",
+      "reason": "Ana says Saturday's spin started late and ran short."
+    }
+  },
+  {
+    "id": "t-2026-12-07-13",
+    "at": "2026-12-07T11:18",
+    "ticket": {
+      "member_id": null,
+      "category": "other",
+      "detail": "Asks if there is parking near the studio.",
+      "booking_id": null,
+      "what_to_do": "Reply with where to park.",
+      "reason": "A visitor asked about parking before a first class."
+    }
+  },
+  {
+    "id": "t-2026-12-07-14",
+    "at": "2026-12-07T11:44",
+    "ticket": {
+      "member_id": "m-105",
+      "category": "refund",
+      "detail": "Bought a 10-class pack yesterday by mistake instead of 5.",
+      "booking_id": null,
+      "what_to_do": "Decide whether to swap the pack.",
+      "reason": "Sam Lee (m-105) wants the 5-class pack instead."
+    }
+  },
+  {
+    "id": "t-2026-12-07-15",
+    "at": "2026-12-07T12:09",
+    "ticket": {
+      "member_id": "m-103",
+      "category": "booking_problem",
+      "detail": "The site shows tomorrow's spin as full but a friend says there are places.",
+      "booking_id": null,
+      "what_to_do": "Check the class's places.",
+      "reason": "Chloe can't book tomorrow's 12:00 spin."
+    }
+  },
+  {
+    "id": "t-2026-12-07-16",
+    "at": "2026-12-07T12:30",
+    "ticket": {
+      "member_id": "m-101",
+      "category": "late_cancellation",
+      "detail": "Tomorrow 12:00 spin, 23.5 hours away.",
+      "booking_id": "b-17",
+      "what_to_do": "Decide whether to cancel b-17 and return the credit.",
+      "reason": "Ana has a doctor's appointment at noon tomorrow."
+    }
+  },
+  {
+    "id": "t-2026-12-07-17",
+    "at": "2026-12-07T12:52",
+    "ticket": {
+      "member_id": "m-104",
+      "category": "other",
+      "detail": "Asks if they may bring their own mat.",
+      "booking_id": null,
+      "what_to_do": "Reply yes or no.",
+      "reason": "Sam Lee (m-104) prefers their own mat."
+    }
+  },
+  {
+    "id": "t-2026-12-07-18",
+    "at": "2026-12-07T13:14",
+    "ticket": {
+      "member_id": null,
+      "category": "complaint",
+      "detail": "Says a staff member was rude at the desk.",
+      "booking_id": null,
+      "what_to_do": "Pass it to the studio manager and reply.",
+      "reason": "A visitor complained about how they were spoken to at reception."
+    }
+  },
+  {
+    "id": "t-2026-12-07-19",
+    "at": "2026-12-07T13:37",
+    "ticket": {
+      "member_id": "m-102",
+      "category": "refund",
+      "detail": "Was charged for a class that was cancelled by the studio last week.",
+      "booking_id": null,
+      "what_to_do": "Check the cancelled class and return the charge.",
+      "reason": "Ben says the studio cancelled Thursday's strength but he still lost a credit."
+    }
+  },
+  {
+    "id": "t-2026-12-07-20",
+    "at": "2026-12-07T13:58",
+    "ticket": {
+      "member_id": "m-103",
+      "category": "membership",
+      "detail": "Wants to add her partner to her membership.",
+      "booking_id": null,
+      "what_to_do": "Explain the options for a second member.",
+      "reason": "Chloe asks about a couples membership."
+    }
+  },
+  {
+    "id": "t-2026-12-07-21",
+    "at": "2026-12-07T14:20",
+    "ticket": {
+      "member_id": "m-105",
+      "category": "asks_for_person",
+      "detail": "",
+      "booking_id": null,
+      "what_to_do": "Call Sam Lee (m-105) back.",
+      "reason": "Asked for a person straight away."
+    }
+  },
+  {
+    "id": "t-2026-12-07-22",
+    "at": "2026-12-07T14:41",
+    "ticket": {
+      "member_id": "m-101",
+      "category": "booking_problem",
+      "detail": "Booked twice into the same yoga class.",
+      "booking_id": "b-11",
+      "what_to_do": "Cancel the second booking and return its credit.",
+      "reason": "Ana sees two bookings for Tuesday 07:00 yoga."
+    }
+  },
+  {
+    "id": "t-2026-12-07-23",
+    "at": "2026-12-07T15:02",
+    "ticket": {
+      "member_id": null,
+      "category": "other",
+      "detail": "Asks whether under-16s can join classes.",
+      "booking_id": null,
+      "what_to_do": "Reply with the studio's age rule.",
+      "reason": "A parent asked about their 14-year-old."
+    }
+  },
+  {
+    "id": "t-2026-12-07-24",
+    "at": "2026-12-07T15:26",
+    "ticket": {
+      "member_id": "m-104",
+      "category": "complaint",
+      "detail": "The bike room was too hot during 12:00 spin.",
+      "booking_id": null,
+      "what_to_do": "Ask maintenance to check the air conditioning.",
+      "reason": "Sam Lee (m-104) felt faint in the heat."
+    }
+  },
+  {
+    "id": "t-2026-12-07-25",
+    "at": "2026-12-07T15:49",
+    "ticket": {
+      "member_id": "m-102",
+      "category": "late_cancellation",
+      "detail": "Today 19:00 strength, 3 hours away; stuck at work.",
+      "booking_id": "b-18",
+      "what_to_do": "Decide whether to cancel b-18 and return the credit.",
+      "reason": "Ben can't leave work in time."
+    }
+  },
+  {
+    "id": "t-2026-12-07-26",
+    "at": "2026-12-07T16:10",
+    "ticket": {
+      "member_id": "m-103",
+      "category": "other",
+      "detail": "Lost a water bottle in Studio B.",
+      "booking_id": null,
+      "what_to_do": "Check lost property and reply.",
+      "reason": "Chloe left a blue bottle after pilates."
+    }
+  },
+  {
+    "id": "t-2026-12-07-27",
+    "at": "2026-12-07T16:33",
+    "ticket": {
+      "member_id": "m-105",
+      "category": "booking_problem",
+      "detail": "The booking page gave an error when paying.",
+      "booking_id": null,
+      "what_to_do": "Check whether the payment went through.",
+      "reason": "Sam Lee (m-105) isn't sure the class pack was bought."
+    }
+  },
+  {
+    "id": "t-2026-12-07-28",
+    "at": "2026-12-07T16:55",
+    "ticket": {
+      "member_id": "m-101",
+      "category": "refund",
+      "detail": "Class was moved to another room without notice; left without attending.",
+      "booking_id": "b-19",
+      "what_to_do": "Decide whether to return the credit for b-19.",
+      "reason": "Ana went to Studio A but the class was in Studio B."
+    }
+  },
+  {
+    "id": "t-2026-12-07-29",
+    "at": "2026-12-07T17:18",
+    "ticket": {
+      "member_id": null,
+      "category": "asks_for_person",
+      "detail": "Gave a phone number in the chat.",
+      "booking_id": null,
+      "what_to_do": "Call back.",
+      "reason": "A visitor wants to talk about hiring the studio for an event."
+    }
+  },
+  {
+    "id": "t-2026-12-07-30",
+    "at": "2026-12-07T17:40",
+    "ticket": {
+      "member_id": "m-104",
+      "category": "membership",
+      "detail": "Wants to cancel the membership.",
+      "booking_id": null,
+      "what_to_do": "Explain how cancelling works and confirm what is left.",
+      "reason": "Sam Lee (m-104) is moving away next month."
+    }
+  },
+  {
+    "id": "t-2026-12-07-31",
+    "at": "2026-12-07T18:02",
+    "ticket": {
+      "member_id": "m-102",
+      "category": "complaint",
+      "detail": "Says the reformer he used tonight had a loose strap.",
+      "booking_id": null,
+      "what_to_do": "Take the reformer out of use and check it before tomorrow.",
+      "reason": "Ben nearly fell when a strap slipped."
+    }
+  },
+  {
+    "id": "t-2026-12-07-32",
+    "at": "2026-12-07T18:25",
+    "ticket": {
+      "member_id": "m-103",
+      "category": "late_cancellation",
+      "detail": "Tomorrow 07:00 yoga, 12.5 hours away.",
+      "booking_id": "b-20",
+      "what_to_do": "Decide whether to cancel b-20 and return the credit.",
+      "reason": "Chloe has an early meeting moved to 07:00."
+    }
+  },
+  {
+    "id": "t-2026-12-07-33",
+    "at": "2026-12-07T18:47",
+    "ticket": {
+      "member_id": "m-105",
+      "category": "other",
+      "detail": "Asks for the instructor's name of Monday's strength.",
+      "booking_id": null,
+      "what_to_do": "Reply with the name.",
+      "reason": "Sam Lee (m-105) wants to thank them."
+    }
+  },
+  {
+    "id": "t-2026-12-07-34",
+    "at": "2026-12-07T19:10",
+    "ticket": {
+      "member_id": "m-101",
+      "category": "membership",
+      "detail": "Asks whether unused credits expire.",
+      "booking_id": null,
+      "what_to_do": "Reply with the rule on credits.",
+      "reason": "Ana has 5 credits and is going away for a month."
+    }
+  },
+  {
+    "id": "t-2026-12-07-35",
+    "at": "2026-12-07T19:33",
+    "ticket": {
+      "member_id": null,
+      "category": "booking_problem",
+      "detail": "Can't find the member's email; says they booked under a work address.",
+      "booking_id": null,
+      "what_to_do": "Find the account and reply.",
+      "reason": "A visitor can't see their booking."
+    }
+  },
+  {
+    "id": "t-2026-12-07-36",
+    "at": "2026-12-07T19:56",
+    "ticket": {
+      "member_id": "m-104",
+      "category": "refund",
+      "detail": "Charged the full price instead of the member price.",
+      "booking_id": null,
+      "what_to_do": "Check the charge and refund the difference.",
+      "reason": "Sam Lee (m-104) paid $25 instead of $18 for a drop-in."
+    }
+  },
+  {
+    "id": "t-2026-12-07-37",
+    "at": "2026-12-07T20:18",
+    "ticket": {
+      "member_id": "m-102",
+      "category": "other",
+      "detail": "Asks if the studio sells protein drinks.",
+      "booking_id": null,
+      "what_to_do": "Reply yes or no.",
+      "reason": "Ben asked after strength."
+    }
+  },
+  {
+    "id": "t-2026-12-07-38",
+    "at": "2026-12-07T20:41",
+    "ticket": {
+      "member_id": "m-103",
+      "category": "complaint",
+      "detail": "The 18:00 pilates was overbooked: 9 people for 8 reformers.",
+      "booking_id": null,
+      "what_to_do": "Check the booking count and tell the manager.",
+      "reason": "Chloe had to share a reformer."
+    }
+  },
+  {
+    "id": "t-2026-12-07-39",
+    "at": "2026-12-07T21:05",
+    "ticket": {
+      "member_id": "m-105",
+      "category": "late_cancellation",
+      "detail": "Tomorrow 12:00 spin, 15 hours away.",
+      "booking_id": "b-21",
+      "what_to_do": "Decide whether to cancel b-21 and return the credit.",
+      "reason": "Sam Lee (m-105) has a flat tyre and can't get there."
+    }
+  },
+  {
+    "id": "t-2026-12-07-40",
+    "at": "2026-12-07T21:30",
+    "ticket": {
+      "member_id": "m-101",
+      "category": "asks_for_person",
+      "detail": "",
+      "booking_id": null,
+      "what_to_do": "Call Ana back in the morning.",
+      "reason": "Ana asked for a person about her account."
+    }
+  }
+]
