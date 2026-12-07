@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": { "type": "string", "description": "The file's path from the repository's root." },
+          "line": { "type": "integer", "minimum": 1, "description": "A line of the file's new version that the pull request adds or changes." },
+          "rule": {
+            "type": "string",
+            "enum": ["tool-skips-runtool", "rule-only-in-prompt", "test-reaches-network", "secret", "earlier-test-changed"],
+            "description": "The criterion's id from review/criteria.md."
+          },
+          "severity": { "type": "string", "enum": ["block", "warn"] },
+          "message": { "type": "string", "description": "What is wrong, in one or two sentences." },
+          "suggestion": { "type": "string", "description": "How to fix it." }
+        },
+        "required": ["file", "line", "rule", "severity", "message", "suggestion"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["findings"],
+  "additionalProperties": false
+}

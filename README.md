@@ -638,6 +638,73 @@ call changes the records; each `studio://` example in this README reads; and eve
 earlier test changed. See Anthropic's docs: [Connect Claude Code to tools via MCP](https://code.claude.com/docs/en/mcp)
 and the MCP specification's [Resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources).
 
+## A review on every pull request
+
+The studio's rules are easy to break in a change that reads fine: a tool called without `runTool`, a test that reaches
+the network, a rule moved into a description. So every pull request gets a review by Claude Code in GitHub Actions,
+`.github/workflows/review.yml`, which runs `node scripts/review.mjs`:
+
+- **`claude -p`**: Claude Code non-interactively, since nobody is there to answer a prompt in CI. The prompt goes in on
+  stdin: the review criteria, the findings already posted on the pull request, and the diff. `--allowedTools Read Grep
+  Glob` lets it read the code (`--permission-mode dontAsk` refuses anything that would ask), `--max-turns 12` caps the
+  run, `--strict-mcp-config` connects none of `.mcp.json`'s servers, and the model and effort are set on the command
+  line (`claude-opus-5-5`, `medium`; `REVIEW_MODEL` and `REVIEW_EFFORT` change them).
+- **JSON out, in a schema.** `--output-format json --json-schema "$(cat review/findings.schema.json)"`: the answer's
+  `structured_output` is `{ findings: [{ file, line, rule, severity, message, suggestion }] }`. When it is missing (a
+  refusal, the turn limit), nothing is posted and the job fails; findings are never read out of the free text.
+- **Criteria that say what to report and what to skip**, `review/criteria.md`, not "be careful": a studio tool reached
+  without `runTool`, a rule kept only in a prompt or description, a test that can reach the network or the model, a
+  secret, a change to an earlier test's assertion; never style, naming, formatting or what `tsc` catches. Each has an
+  example of a finding and of a non-finding, and each severity (`block`, `warn`) an example of its own.
+- **A `rule` on every finding**, one of the criteria's ids (the schema's `enum`). The studio can count which rules
+  raise findings and which get dismissed, and switch a noisy one off (`enabled: false`) while its wording is fixed, so
+  its noise doesn't get the others ignored; that is the studio's own practice. A switched-off criterion is left out of
+  the prompt, and the code drops a finding under it, or under a rule that isn't a criterion, and says so in the log.
+- **Each new finding an inline comment**, posted with `gh api` on the line it names (on the file when GitHub won't take
+  that line), marked `<!-- studio-review:<rule> line:<n> -->`. Only the
+  workflow's own comments (`github-actions[bot]`) count as posted, so a marker typed by anyone else changes nothing.
+- **Only new findings on a later push.** The comments already posted go into the prompt, and Claude is asked to leave
+  out any problem among them unless this push changed its lines. The code checks too: a finding in the same file under
+  the same rule within 3 lines of one already posted is never posted again, whatever Claude says. Passing earlier
+  findings in, and the check, are the studio's own practice; Anthropic's docs don't describe them.
+- **The cost** of each review, `total_cost_usd` from the JSON, is printed in the job's log.
+
+The job runs only for a pull request from a branch of this repository: `if: github.event.pull_request.head.repo.full_name
+== github.repository`. On a public repository GitHub withholds secrets from a fork's pull requests, and the review
+never spends the studio's key on code from outside it. Its permissions are `contents: read` and `pull-requests: write`
+(to post the comments).
+
+It needs the repository secret `ANTHROPIC_API_KEY` (Settings, Secrets and variables, Actions). Until it is set, the job
+logs `review skipped: ANTHROPIC_API_KEY is not set` and passes.
+
+Try it on your own branch, with your key (see "Run it"); it reviews your branch's diff from `origin/main` and prints
+the findings, posting nothing:
+
+```bash
+node scripts/review.mjs --local
+```
+
+Anthropic's own route is the Claude Code GitHub Action (`anthropics/claude-code-action@v1`), which runs the same Claude
+Code with its `prompt` and `claude_args` inputs; this repository runs `claude -p` in a plain step so every flag is in
+view.
+
+The live run, `node evals/review-live.mjs` (on your key), reviews two pull requests, each pushed twice, with GitHub's
+side played locally: one adds a test that builds the real Claude client, the other a clean test. In
+`evals/review-runs.json`: the planted problem was found on the first push and posted once; the second push added a
+second test with the same problem, and only that one was posted; the clean pull request got no findings on either push.
+Four reviews cost $0.30 in all, $0.08 a review, on `claude-opus-5-5` at effort `medium`.
+
+`npm test` runs none of it for real: a scripted stand-in answers each command the script runs (`git diff`, `gh api`,
+`claude -p`). It checks that `claude -p` runs once with the schema and the turn cap, and each new finding is posted
+naming its rule; that a finding already posted is not posted again on a later push, even when Claude reports it again
+(also on the live run's recorded findings); that a finding under a switched-off criterion or an unknown rule is dropped
+and logged; that the prompt holds every enabled criterion, no switched-off one, and the findings already posted; that
+with no `structured_output` nothing is posted and the job fails; that nothing runs without the key; that the cost is
+logged, and the figure above is the live run's; that every criterion's id is in the schema's `enum` and no other; and,
+reading the workflow's YAML, the fork guard and the permissions. No earlier test changed. See Anthropic's docs:
+[Run Claude Code programmatically](https://code.claude.com/docs/en/headless) and
+[Claude Code GitHub Actions](https://code.claude.com/docs/en/github-actions).
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -673,6 +740,9 @@ the rule, the hand-written agent, the SDK agent and the tests, each name in code
 Step 30 adds the team's MCP server and a dependency: take its tests with the lock file
 (`git checkout step-30 -- test package.json package-lock.json && npm ci`), then write `src/studio-mcp.ts` (two
 resources, two read-only tools) and `.mcp.json` until they pass.
+Step 31 adds the review: take its tests (`git checkout step-31 -- test package.json tsconfig.json evals README.md`: the live run's
+record and the README's cost line are measured, not written), then write `review/criteria.md`,
+`review/findings.schema.json`, `scripts/review.mjs` and `.github/workflows/review.yml` until they pass.
 
 After your change:
 
@@ -723,6 +793,7 @@ returns to the finished agent.
 | 28 | Find it, then change it: where `runTool` is called, found by search and by following imports from the entry point, written down in `docs/code-map.md`; `DELEGATED` renamed `COORDINATOR_DENIED` with Edit's one-match rule; and a test that holds the map to the imports | [Tools reference](https://code.claude.com/docs/en/tools-reference), [Effective context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) |
 | 29 | A long investigation that keeps its place: findings kept in `NOTES.md` (ignored by git) and read again after `/compact` or a resume, the session named and resumed with `claude --resume`, told what changed since, started fresh from the notes when its reads are stale, and forked to try a second layout; the result, `docs/rules.md`, where each rule is kept in each agent and the tests that see it refused, held to the code by `npm test` | [Context window](https://code.claude.com/docs/en/context-window), [CLI reference](https://code.claude.com/docs/en/cli-reference), [Effective context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) |
 | 30 | The team's MCP servers: a read-only studio server on stdio with the timetable and open tickets as resources and two tools whose descriptions say what they return, shared with GitHub's server in a committed `.mcp.json`, its token from `${STUDIO_GITHUB_TOKEN}`; one's own experiments in user scope | [MCP](https://code.claude.com/docs/en/mcp), [MCP resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources) |
+| 31 | A review on every pull request: `claude -p` in GitHub Actions against criteria that say what to report and what to skip, findings as JSON in a schema, each with its rule, posted as inline comments; a later push gets only new findings, checked in code; only for the repository's own branches | [Run Claude Code programmatically](https://code.claude.com/docs/en/headless), [Claude Code GitHub Actions](https://code.claude.com/docs/en/github-actions), [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) |
 
 ## License
 

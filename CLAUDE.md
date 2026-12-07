@@ -14,6 +14,8 @@ classes. TypeScript on Node, the Claude API (`@anthropic-ai/sdk`) and the Claude
 - `npm run web`: the studio's website at http://localhost:3000. Needs `ANTHROPIC_API_KEY`.
 - `npm run -s studio-mcp`: the team's read-only MCP server over the studio's records, on stdio (`-s`, or npm's
   own lines go into the protocol); `.mcp.json` starts it.
+- `node scripts/review.mjs --local`: the pull request review (step 31) on your branch's diff, printed. Needs
+  `ANTHROPIC_API_KEY`; costs money.
 
 `npm test` names its test files one by one in `package.json`: a new test file is added there.
 For a long investigation, keep findings in `NOTES.md` (ignored by git) and read it first after `/compact` or a resume.
