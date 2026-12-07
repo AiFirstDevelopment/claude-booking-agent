@@ -14,10 +14,15 @@
             "description": "The criterion's id from review/criteria.md."
           },
           "severity": { "type": "string", "enum": ["block", "warn"] },
+          "confidence": {
+            "type": "string",
+            "enum": ["high", "medium", "low"],
+            "description": "How sure you are, as review/criteria.md's Confidence section says. A low finding goes to a person in one summary comment, never on the line."
+          },
           "message": { "type": "string", "description": "What is wrong, in one or two sentences." },
           "suggestion": { "type": "string", "description": "How to fix it." }
         },
-        "required": ["file", "line", "rule", "severity", "message", "suggestion"],
+        "required": ["file", "line", "rule", "severity", "confidence", "message", "suggestion"],
         "additionalProperties": false
       }
     }

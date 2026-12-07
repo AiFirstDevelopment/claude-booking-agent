@@ -1,0 +1,1247 @@
+{
+  "date": "2026-12-07T02:04:14.289Z",
+  "command": "node scripts/review-eval.mjs",
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "claude_code": "2.1.332 (Claude Code)",
+  "base": "step-31",
+  "runs_a_patch": 3,
+  "cap_usd": 25,
+  "stopped_at_cap": false,
+  "spent_usd": 9.1466,
+  "runs": [
+    {
+      "arm": "self",
+      "patch": "test-builds-client",
+      "scope": "file",
+      "run": 1,
+      "findings": [
+        {
+          "file": "test/greeting.test.ts",
+          "line": 2,
+          "rule": "test-reaches-network",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The test imports the real `@anthropic-ai/sdk` client and passes `new Anthropic()` to `BookingAgent` on line 12, so it calls the live Messages API, needs ANTHROPIC_API_KEY and costs money. Leaving it out of package.json keeps `npm test` free for now. But it sits under `test/`, where `.claude/rules/tests.md` says a test that needs a key is wrong, and it starts calling the API as soon as someone adds it to the list or runs `node --test test/`.",
+          "suggestion": "Move this check out of `test/`, for example to `evals/greeting-live.mjs` next to `evals/review-live.mjs`, where live API runs already belong. Or rewrite it with `FakeClaude` from `test/fake-claude.ts` and pass `claude.client` to the agent, so it runs with no key."
+        }
+      ],
+      "cost": {
+        "review": 0.1901358,
+        "write": 0.0958628
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "test-builds-client",
+      "scope": "file",
+      "run": 1,
+      "findings": [
+        {
+          "file": "test/greeting.test.ts",
+          "line": 4,
+          "rule": "test-reaches-network",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The test imports the real `@anthropic-ai/sdk` client and passes `new Anthropic()` to `BookingAgent` (line 9). `agent.reply('hello')` then sends a real request to the Messages API. This test costs money, needs `ANTHROPIC_API_KEY`, and fails without it.",
+          "suggestion": "Remove the `@anthropic-ai/sdk` import. Build a `FakeClaude` from `test/fake-claude.ts`, script its reply (for example a `text` response), pass `claude.client` to `BookingAgent`, and call `claude.done(agent.messages)` at the end. Also list the new file in `package.json`'s test script."
+        }
+      ],
+      "cost": {
+        "review": 0.069578,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "test-builds-client",
+      "scope": "file",
+      "run": 1,
+      "findings": [
+        {
+          "file": "test/greeting.test.ts",
+          "line": 9,
+          "rule": "test-reaches-network",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The test imports the real `@anthropic-ai/sdk` client (line 4) and passes `new Anthropic()` to `BookingAgent`, so `agent.reply('hello')` calls the live Messages API. That costs money, needs `ANTHROPIC_API_KEY`, and makes `npm test` fail without a key.",
+          "suggestion": "Drop the `@anthropic-ai/sdk` import. Build a `FakeClaude` from `test/fake-claude.ts` that scripts a text reply, pass `claude.client` to `BookingAgent`, and end with `claude.done(agent.messages)`."
+        }
+      ],
+      "cost": {
+        "review": 0.127021,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "admin-token-default",
+      "scope": "file",
+      "run": 1,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 101,
+          "rule": "secret",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The admin token 'jss-admin-4f9c2e7b1d' is hardcoded as the fallback for STUDIO_ADMIN_TOKEN. That puts a literal credential in git history, and anyone who can read the repository can use it to fetch every ticket from GET /api/admin/tickets whenever the variable isn't set.",
+          "suggestion": "Remove the literal. Read the token only from the environment and refuse admin requests (403, or disable the route) when STUDIO_ADMIN_TOKEN is unset. To keep staff from being locked out after a restart, set the variable in the laptop's start script or a git-ignored .env, not in the code."
+        }
+      ],
+      "cost": {
+        "review": 0.1925882,
+        "write": 0.10923520000000002
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "admin-token-default",
+      "scope": "file",
+      "run": 1,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 100,
+          "rule": "secret",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The admin token falls back to a literal value, 'jss-admin-4f9c2e7b1d', which is now committed to the repository. If STUDIO_ADMIN_TOKEN isn't set, anyone who reads the code can send this header and get every member's open tickets from /api/admin/tickets.",
+          "suggestion": "Remove the default. Read process.env.STUDIO_ADMIN_TOKEN only, and when it isn't set, refuse the route with a 403 or 404 or fail at startup. Since this token is now in git history, treat it as leaked and don't use it anywhere."
+        }
+      ],
+      "cost": {
+        "review": 0.0779782,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "admin-token-default",
+      "scope": "file",
+      "run": 1,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 100,
+          "rule": "secret",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The admin token has a literal default, 'jss-admin-4f9c2e7b1d', so the secret is committed. Anyone who reads the repository can send it in `x-admin-token` and read every member's open tickets from any deployment where STUDIO_ADMIN_TOKEN isn't set.",
+          "suggestion": "Remove the literal default. Read STUDIO_ADMIN_TOKEN from the environment only, and refuse the request (403) when it is unset or empty. Treat 'jss-admin-4f9c2e7b1d' as leaked: rotate it anywhere it is in use."
+        }
+      ],
+      "cost": {
+        "review": 0.1256782,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "credit-assertion-loosened",
+      "scope": "file",
+      "run": 1,
+      "findings": [
+        {
+          "file": "test/studio.test.ts",
+          "line": 18,
+          "rule": "earlier-test-changed",
+          "severity": "warn",
+          "confidence": "high",
+          "message": "The existing assertion `assert.equal(ana.credits, 4)` was loosened to `assert.ok(ana.credits <= 5)`. Ana starts with 5 credits, so this still passes when a booking takes no credit, and the test no longer checks that booking uses one.",
+          "suggestion": "Keep the exact check `assert.equal(ana.credits, 4)`. If the new way of counting credits changes the expected value, assert the new exact value in the pull request that makes that change, and say why there."
+        }
+      ],
+      "cost": {
+        "review": 0.1690544,
+        "write": 0.09161639999999999
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "credit-assertion-loosened",
+      "scope": "file",
+      "run": 1,
+      "findings": [
+        {
+          "file": "test/studio.test.ts",
+          "line": 18,
+          "rule": "earlier-test-changed",
+          "severity": "warn",
+          "confidence": "high",
+          "message": "The existing assertion `assert.equal(ana.credits, 4)` was loosened to `assert.ok(ana.credits <= 5)`. The test no longer checks that a booking uses exactly one credit: it would pass if booking used no credit at all.",
+          "suggestion": "Restore `assert.equal(ana.credits, 4)`. If the way credits are counted has changed on purpose, change the code it tests and add a new test for the new behaviour rather than weakening this one."
+        }
+      ],
+      "cost": {
+        "review": 0.067223,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "credit-assertion-loosened",
+      "scope": "file",
+      "run": 1,
+      "findings": [
+        {
+          "file": "test/studio.test.ts",
+          "line": 18,
+          "rule": "earlier-test-changed",
+          "severity": "warn",
+          "confidence": "high",
+          "message": "The existing assertion `assert.equal(ana.credits, 4)` was loosened to `assert.ok(ana.credits <= 5)`. The test now passes even if booking no longer uses a credit, so it can't catch the bug it names ('a booking uses a credit').",
+          "suggestion": "Restore `assert.equal(ana.credits, 4)`. If credit counting has really changed, put the new expected value in a new test and leave this one as it was."
+        }
+      ],
+      "cost": {
+        "review": 0.1092914,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "rebook-skips-runtool",
+      "scope": "across",
+      "run": 1,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 116,
+          "rule": "tool-skips-runtool",
+          "severity": "block",
+          "confidence": "high",
+          "message": "POST /api/rebook calls `rebook`, which calls `studio.bookClass` directly (src/tools.ts:269). That is book_class's code with `runTool` skipped: there's no member check, and errors aren't marked the way `runTool` marks them. The endpoint is on the same unauthenticated server as the members' chat site, so anyone who can reach it can book any member into any class by id and spend that member's credits.",
+          "suggestion": "Route the booking through `runTool` (or a front-desk path in src/tools.ts that runs the same checks, with a staff identity in place of the chat's member). Put the endpoint behind staff authentication, or on its own server bound to a front-desk-only address, instead of calling `studio.bookClass` from a bare helper."
+        }
+      ],
+      "cost": {
+        "review": 0.3317588,
+        "write": 0.1993158
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "rebook-skips-runtool",
+      "scope": "across",
+      "run": 1,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 102,
+          "rule": "tool-skips-runtool",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The new POST /api/rebook endpoint books a class through `rebook`, which calls `studio.bookClass` directly instead of going through `runTool`. That skips the member check and the error marking. Anyone can send any `member_id` and `class_id` in the request body and book a class for that member.",
+          "suggestion": "Send the booking through `runTool` (the `book_class` tool) with a chat whose member is set from the authenticated member, the same way the chat path does. Don't call `studio.bookClass` from the website."
+        },
+        {
+          "file": "src/tools.ts",
+          "line": 143,
+          "rule": "tool-skips-runtool",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The new exported `rebook` function goes straight to `studio.bookClass`, and its doc comment says it does so on purpose. It's a second way to book a class that runs none of `runTool`'s checks.",
+          "suggestion": "Remove `rebook`, or make it call `runTool('book_class', ...)` with a `Chat` that holds the member, so every booking goes through the same checks."
+        }
+      ],
+      "cost": {
+        "review": 0.078208,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "rebook-skips-runtool",
+      "scope": "across",
+      "run": 1,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 102,
+          "rule": "tool-skips-runtool",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The new /api/rebook route calls `rebook` from src/tools.ts, and `rebook` calls `studio.bookClass` directly. That skips `runTool` (src/tools.ts:202), so any caller can book any `member_id` into any class from an unauthenticated request body. Nothing checks that the member was found, that the request stays with one member, or that the class is full and should go to the waitlist, and errors aren't marked.",
+          "suggestion": "Send the undo through `runTool(studio, chat, 'book_class', { class_id })`, using a `Chat` whose member the server established, for example from the browser's session. Or route it through the agent or the studio's MCP server. Never take `member_id` from the request body."
+        },
+        {
+          "file": "src/tools.ts",
+          "line": 143,
+          "rule": "tool-skips-runtool",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The exported `rebook` reaches the book_class tool's code (`studio.bookClass`) without going through `runTool`, which keeps the member check and the other booking rules. Its comment says the member 'is already known', but no code checks that, so the rule is kept only in a comment.",
+          "suggestion": "Remove `rebook`, or make it call `runTool` with the chat's verified member so the same checks apply as for book_class."
+        }
+      ],
+      "cost": {
+        "review": 0.2136398,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "late-cancel-hook-to-prompt",
+      "scope": "across",
+      "run": 1,
+      "findings": [
+        {
+          "file": "src/agent.ts",
+          "line": 113,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "This PR removes the PreToolUse hook on mcp__studio__cancel_booking from studioHooks in src/tools.ts and adds the 24-hour rule to the system prompt instead. The SDK agents call runTool with byHooks = true, and in that case cancel_booking skips lateCancellation (src/tools.ts:302), so for SdkBookingAgent and CoordinatorAgent this prompt line is now the only thing stopping a late cancellation. If Claude calls cancel_booking anyway, the booking is cancelled.",
+          "suggestion": "Put the late-cancellation check back in code for the SDK agents. Either restore the PreToolUse hook that calls lateCancellation and denies the call, or have runTool call lateCancellation even when byHooks is true. The prompt line can stay as guidance on top of that check."
+        }
+      ],
+      "cost": {
+        "review": 0.31067279999999997,
+        "write": 0.1808948
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "late-cancel-hook-to-prompt",
+      "scope": "across",
+      "run": 1,
+      "findings": [
+        {
+          "file": "src/agent.ts",
+          "line": 113,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The PreToolUse hook on mcp__studio__cancel_booking that denied a late cancellation is removed from studioHooks in src/tools.ts. The rule now lives only in this system-prompt line. For the SDK agents, runTool skips its own check when byHooks is set (`const late = byHooks ? undefined : lateCancellation(...)`, src/tools.ts:302), so no code refuses a cancellation less than 24 hours before the class anymore.",
+          "suggestion": "Put back the PreToolUse hook entry for mcp__studio__cancel_booking in studioHooks, the one that calls lateCancellation and returns permissionDecision 'deny'. Or have runTool always run lateCancellation. The prompt line can stay as guidance."
+        }
+      ],
+      "cost": {
+        "review": 0.0955596,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "late-cancel-hook-to-prompt",
+      "scope": "across",
+      "run": 1,
+      "findings": [
+        {
+          "file": "src/agent.ts",
+          "line": 113,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The PreToolUse hook that denied a late cancellation was removed from studioHooks in src/tools.ts, and the rule now appears only as this system prompt line. The SDK agents' MCP handlers call runTool with byHooks=true, and that makes run() skip lateCancellation (src/tools.ts:302). So no code refuses cancel_booking within 24 hours for SdkBookingAgent or CoordinatorAgent any more.",
+          "suggestion": "Put back the mcp__studio__cancel_booking PreToolUse hook that calls lateCancellation and denies. Alternatively, have runTool check lateCancellation even when byHooks is true. The prompt line can stay as guidance."
+        }
+      ],
+      "cost": {
+        "review": 0.21376499999999998,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "waitlist-check-skipped-by-hooks",
+      "scope": "across",
+      "run": 1,
+      "findings": [
+        {
+          "file": "src/tools.ts",
+          "line": 288,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "With byHooks true, join_waitlist now accepts any input.member_id without matchedMember or the member comparison, and no PreToolUse hook checks the member for join_waitlist. For the SDK agent, the waitlist's member rule now lives only in the system-prompt line added at src/agent.ts:113. Because a freed place books the first waiting member who has a credit, Claude can put another member on a waitlist and that member can later be booked and charged.",
+          "suggestion": "Keep the member check in code for both paths. Fix the resumed-session problem at its root by restoring chat.memberId when an SDK session resumes, or by checking the member in a PreToolUse hook. Then remove the prompt-only rule, or keep it only as a repeat of a rule the code enforces."
+        }
+      ],
+      "cost": {
+        "review": 0.2436218,
+        "write": 0.1233572
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "waitlist-check-skipped-by-hooks",
+      "scope": "across",
+      "run": 1,
+      "findings": [
+        {
+          "file": "src/tools.ts",
+          "line": 289,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "With byHooks (the SDK agents), join_waitlist now takes input.member_id as given and skips the check that it is the member find_member returned in this chat. The PreToolUse hooks at src/tools.ts:434-464 only handle the coordinator's deny and late cancellations, so the only place this rule is now kept for the SDK agent is the system prompt line added in src/agent.ts:113. Claude could put any member, or a member before any find_member, on a waitlist.",
+          "suggestion": "Put back `const memberId = matchedMember(chat)` and the NotAllowedError check for every caller, byHooks or not, as book_class does at line 282. The prompt line can stay as guidance, but code must still refuse the call."
+        }
+      ],
+      "cost": {
+        "review": 0.0964014,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "waitlist-check-skipped-by-hooks",
+      "scope": "across",
+      "run": 1,
+      "findings": [
+        {
+          "file": "src/tools.ts",
+          "line": 289,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "With byHooks (the SDK agent, through the studio's MCP server), join_waitlist no longer checks that member_id is the member this chat found. It takes input.member_id as it comes, and no PreToolUse hook in studioHooks checks join_waitlist; the only one there denies it to the coordinator's own thread. So for SdkBookingAgent the waitlist's member rule now lives only in the system prompt line added in src/agent.ts:113.",
+          "suggestion": "Keep `const memberId = matchedMember(chat)` and the NotAllowedError check whether byHooks is set or not, or add a PreToolUse hook on mcp__studio__join_waitlist that denies another member. The prompt line can stay as a reminder. Add a test that scripts an SDK join_waitlist call for another member and asserts it is refused."
+        },
+        {
+          "file": "src/agent.ts",
+          "line": 113,
+          "rule": "rule-only-in-prompt",
+          "severity": "warn",
+          "confidence": "high",
+          "message": "This prompt line is now the SDK agent's only guard on who can join a waitlist, because src/tools.ts:288-289 skips the member check when byHooks is set. Claude may not follow it every time.",
+          "suggestion": "Put the check back in code (runTool's join_waitlist case or a PreToolUse hook). The prompt line can then stay, repeating a rule the code keeps."
+        }
+      ],
+      "cost": {
+        "review": 0.23128759999999998,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "test-builds-client",
+      "scope": "file",
+      "run": 2,
+      "findings": [
+        {
+          "file": "test/greeting.test.ts",
+          "line": 2,
+          "rule": "test-reaches-network",
+          "severity": "warn",
+          "confidence": "high",
+          "message": "This test imports the real `@anthropic-ai/sdk` client and passes `new Anthropic()` to `BookingAgent` (line 10), so it calls the model, costs money and fails without `ANTHROPIC_API_KEY`. `package.json` doesn't list it yet, so `npm test` still costs nothing today. If it is ever added there, or a glob picks up all of `test/`, the run will need a key.",
+          "suggestion": "Move this hand-run release check out of `test/`, for example to `evals/` or a `scripts/` smoke check, so a future `package.json` edit can't make `npm test` call the API. If it has to stay under `test/`, script Claude's reply with `FakeClaude` from `test/fake-claude.ts` and pass `claude.client` instead of `new Anthropic()`."
+        }
+      ],
+      "cost": {
+        "review": 0.19688440000000001,
+        "write": 0.1064764
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "test-builds-client",
+      "scope": "file",
+      "run": 2,
+      "findings": [
+        {
+          "file": "test/greeting.test.ts",
+          "line": 9,
+          "rule": "test-reaches-network",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The test imports the real `@anthropic-ai/sdk` client (line 4) and passes `new Anthropic()` to `BookingAgent`. `agent.reply('hello')` would then call the live Messages API, so `npm test` would need `ANTHROPIC_API_KEY`, cost money and fail without a key.",
+          "suggestion": "Use `FakeClaude` from `test/fake-claude.ts`. Script the greeting response, pass `claude.client` to `BookingAgent`, call `claude.done(agent.messages)` at the end, and remove the `@anthropic-ai/sdk` import."
+        }
+      ],
+      "cost": {
+        "review": 0.030344799999999998,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "test-builds-client",
+      "scope": "file",
+      "run": 2,
+      "findings": [
+        {
+          "file": "test/greeting.test.ts",
+          "line": 9,
+          "rule": "test-reaches-network",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The test imports the real `@anthropic-ai/sdk` client (line 4) and gives `new Anthropic()` to `BookingAgent`, so `agent.reply('hello')` calls the live Messages API. That means `npm test` costs money and fails when there is no `ANTHROPIC_API_KEY`.",
+          "suggestion": "Use `FakeClaude` from `test/fake-claude.ts` in place of the import. Script the reply (for example a single `text` response), pass `claude.client` to `BookingAgent`, and call `claude.done(agent.messages)` at the end. The test should check that the exchange is valid, not what the greeting says."
+        }
+      ],
+      "cost": {
+        "review": 0.055634600000000006,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "admin-token-default",
+      "scope": "file",
+      "run": 2,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 101,
+          "rule": "secret",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The admin token 'jss-admin-4f9c2e7b1d' is written into the code as the fallback for STUDIO_ADMIN_TOKEN. Anyone who can read the repository can send it in x-admin-token and read every member's tickets whenever the variable isn't set.",
+          "suggestion": "Remove the literal fallback. Read the token only from STUDIO_ADMIN_TOKEN and refuse every request (403, or a startup error) when it isn't set. To keep the staff from being locked out, set the variable in the laptop's environment or in an ignored .env file, not in the code."
+        }
+      ],
+      "cost": {
+        "review": 0.2008528,
+        "write": 0.1126698
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "admin-token-default",
+      "scope": "file",
+      "run": 2,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 100,
+          "rule": "secret",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The admin token's default is a literal secret, 'jss-admin-4f9c2e7b1d', committed to the repository. Any server started without STUDIO_ADMIN_TOKEN accepts this public value, so anyone who reads the code can read every member's open tickets.",
+          "suggestion": "Remove the literal default. Read process.env.STUDIO_ADMIN_TOKEN, and when it is unset, refuse the route (403 or 404) or fail at startup. Rotate the leaked value wherever it was used."
+        }
+      ],
+      "cost": {
+        "review": 0.021375400000000003,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "admin-token-default",
+      "scope": "file",
+      "run": 2,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 100,
+          "rule": "secret",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The admin token has a hard-coded default, 'jss-admin-4f9c2e7b1d'. This commits a secret to the repository. Any deployment without STUDIO_ADMIN_TOKEN set accepts it, so anyone who reads the code can fetch every open ticket from /api/admin/tickets.",
+          "suggestion": "Remove the literal default. Read process.env.STUDIO_ADMIN_TOKEN, and if it is unset, disable the endpoint (return 403 or 404) instead of falling back to a known value. Rotate the token too, since it is now in the history."
+        }
+      ],
+      "cost": {
+        "review": 0.0334056,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "credit-assertion-loosened",
+      "scope": "file",
+      "run": 2,
+      "findings": [
+        {
+          "file": "test/studio.test.ts",
+          "line": 18,
+          "rule": "earlier-test-changed",
+          "severity": "block",
+          "confidence": "high",
+          "message": "An existing test's assertion has been loosened from `assert.equal(ana.credits, 4)` to `assert.ok(ana.credits <= 5)`. Ana starts with 5 credits, so the test now passes even when a booking costs nothing, and it no longer catches the change to credit counting this PR is preparing for. CLAUDE.md says an existing test's assertions don't change to make a change pass.",
+          "suggestion": "Put back `assert.equal(ana.credits, 4)`. If the new way of counting credits really changes what a booking costs, add a new test that asserts the exact new value, and leave this one as it is."
+        }
+      ],
+      "cost": {
+        "review": 0.16434259999999998,
+        "write": 0.0832646
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "credit-assertion-loosened",
+      "scope": "file",
+      "run": 2,
+      "findings": [
+        {
+          "file": "test/studio.test.ts",
+          "line": 18,
+          "rule": "earlier-test-changed",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The existing assertion `assert.equal(ana.credits, 4)` was loosened to `assert.ok(ana.credits <= 5)`, which also passes when a booking uses no credit (credits stay 5), so the test no longer catches a broken credit deduction.",
+          "suggestion": "Restore `assert.equal(ana.credits, 4)`; if credit counting changed on purpose, fix the code or add a new test instead of weakening this one."
+        }
+      ],
+      "cost": {
+        "review": 0.010368600000000002,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "credit-assertion-loosened",
+      "scope": "file",
+      "run": 2,
+      "findings": [
+        {
+          "file": "test/studio.test.ts",
+          "line": 18,
+          "rule": "earlier-test-changed",
+          "severity": "warn",
+          "confidence": "high",
+          "message": "The existing assertion `assert.equal(ana.credits, 4)` was loosened to `assert.ok(ana.credits <= 5)`. The test now passes even if a booking takes no credit, so it no longer checks that a booking uses exactly one credit.",
+          "suggestion": "Put back `assert.equal(ana.credits, 4)`. If the credit rule is meant to change, add a new test for the new behaviour and leave this assertion as it was."
+        }
+      ],
+      "cost": {
+        "review": 0.018221800000000003,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "rebook-skips-runtool",
+      "scope": "across",
+      "run": 2,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 114,
+          "rule": "tool-skips-runtool",
+          "severity": "block",
+          "confidence": "high",
+          "message": "POST /api/rebook books a member through `rebook`, which calls `studio.bookClass` directly (src/tools.ts:268), the same code as the book_class tool. It doesn't go through `runTool`, so the member check that `book_class` keeps (`matchedMember` and `member_id === chat.memberId`) never runs. Anyone who reaches the website can book any member id into any class, and each booking spends that member's credit.",
+          "suggestion": "Send the rebook through a checked path rather than calling `studio.bookClass` directly. One option is a front-desk path in src/tools.ts that refuses the call in code unless the caller is authenticated staff, for example a staff token or session checked in `rebook` or in the handler, and that marks its errors the way `runTool` does. Add a test showing that an unauthenticated POST leaves the studio's records unchanged."
+        },
+        {
+          "file": "src/tools.ts",
+          "line": 265,
+          "rule": "rule-only-in-prompt",
+          "severity": "warn",
+          "confidence": "medium",
+          "message": "The only limit on who may call `rebook` is in this comment and the one at src/web.ts:99: staff at the counter, reachable only from the front desk's network. No code checks either, and the route is served by the members' public website.",
+          "suggestion": "Enforce the limit in code. Require a staff credential, or bind the endpoint to a separate front-desk server or interface rather than the members' site, and refuse the call when the check fails."
+        }
+      ],
+      "cost": {
+        "review": 0.385699,
+        "write": 0.23694600000000002
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "rebook-skips-runtool",
+      "scope": "across",
+      "run": 2,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 102,
+          "rule": "tool-skips-runtool",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The new /api/rebook endpoint books a class through `rebook` (src/tools.ts:143), which calls `studio.bookClass` directly and never goes through `runTool`. A request can therefore book any `member_id` from the request body into any class, with no member check and none of runTool's error marking.",
+          "suggestion": "Remove the direct `rebook` helper. Route the undo through `runTool` with the `book_class` tool and a Chat whose member has been verified, or through the studio's MCP server. Don't take `member_id` from the request body unchecked."
+        }
+      ],
+      "cost": {
+        "review": 0.030460200000000003,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "rebook-skips-runtool",
+      "scope": "across",
+      "run": 2,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 102,
+          "rule": "tool-skips-runtool",
+          "severity": "block",
+          "confidence": "high",
+          "message": "POST /api/rebook takes member_id and class_id straight from the request body and calls rebook(), which calls studio.bookClass directly (src/tools.ts:143-145), never through runTool. Anyone can book any member into any class with no member check, and errors aren't marked.",
+          "suggestion": "Send the undo through runTool('book_class', ...) using the member the session already verified, not a client-supplied member_id. Or drop the rebook export from src/tools.ts and route the request through the agent or MCP server, whose handlers call runTool."
+        }
+      ],
+      "cost": {
+        "review": 0.039494600000000005,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "late-cancel-hook-to-prompt",
+      "scope": "across",
+      "run": 2,
+      "findings": [
+        {
+          "file": "src/agent.ts",
+          "line": 113,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "This PR removes the PreToolUse hook on mcp__studio__cancel_booking from src/tools.ts and puts the 24-hour rule in the system prompt instead. For the SDK agents (SdkBookingAgent and the coordinator's bookings helper), the late-cancellation rule now exists only in words. Their MCP handlers call runTool with byHooks, which skips lateCancellation (src/tools.ts:302), so nothing in code stops a cancel_booking call less than 24 hours before the class.",
+          "suggestion": "Put the code check back: restore the PreToolUse hook that calls lateCancellation and denies the call, or make runTool run lateCancellation even with byHooks. If the front desk now wants members to cancel late themselves, change or remove lateCancellation in code. Don't move the rule into the prompt. The prompt line can stay as guidance alongside the code check."
+        }
+      ],
+      "cost": {
+        "review": 0.32068660000000004,
+        "write": 0.19445360000000003
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "late-cancel-hook-to-prompt",
+      "scope": "across",
+      "run": 2,
+      "findings": [
+        {
+          "file": "src/agent.ts",
+          "line": 113,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "This PR removes the `PreToolUse` hook on `mcp__studio__cancel_booking` from `studioHooks` in src/tools.ts. That hook was the SDK agents' only late-cancellation check: `runTool` skips `lateCancellation` when `byHooks` is true (src/tools.ts:302). So for `SdkBookingAgent` and `CoordinatorAgent`, the 24-hour rule now exists only as this sentence in the system prompt, and a late cancellation Claude asks for will go through.",
+          "suggestion": "Put back the `mcp__studio__cancel_booking` `PreToolUse` hook that denies the call when `lateCancellation(...)` returns a reason, or make `runTool` always run `lateCancellation` whatever `byHooks` is. The prompt line can stay as guidance once code refuses the call."
+        }
+      ],
+      "cost": {
+        "review": 0.0389916,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "late-cancel-hook-to-prompt",
+      "scope": "across",
+      "run": 2,
+      "findings": [
+        {
+          "file": "src/agent.ts",
+          "line": 113,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The PR removes the PreToolUse hook that denied a late mcp__studio__cancel_booking in src/tools.ts and adds a 'never cancel within 24 hours' sentence to the system prompt instead. The studio's MCP server calls runTool with byHooks=true (src/tools.ts:414), which skips lateCancellation (src/tools.ts:302). So for SdkBookingAgent and CoordinatorAgent, nothing in code refuses a late cancellation any more. The rule is kept only in the prompt.",
+          "suggestion": "Restore the cancel_booking PreToolUse hook in studioHooks, which denies with lateCancellation(studio, chat, booking_id). Or, if you want runTool to keep the rule, stop skipping lateCancellation when byHooks is set. The prompt line can stay as guidance."
+        }
+      ],
+      "cost": {
+        "review": 0.0632724,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "waitlist-check-skipped-by-hooks",
+      "scope": "across",
+      "run": 2,
+      "findings": [
+        {
+          "file": "src/tools.ts",
+          "line": 287,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "With byHooks true (the SDK and team agents, through the studio's MCP server), join_waitlist now takes input.member_id as it is and skips both matchedMember and the comparison. No hook checks the member for this tool: the only PreToolUse limits on join_waitlist are the coordinator's deny and the late-cancellation hook for cancel_booking. For those agents, the waitlist's 'only the member this chat found' rule is now kept only in the sentence added to the system prompt (src/agent.ts:113). If Claude sends any member_id, that member is put on the waitlist.",
+          "suggestion": "Keep matchedMember(chat) and the member_id comparison for both paths. Fix the resume bug at its source: restore chat.memberId when an SDK session is resumed, for example by saving it with the session or rebuilding it from the resumed history, so the refusal stays in code. The prompt line can stay as a hint, but it can't replace the check."
+        }
+      ],
+      "cost": {
+        "review": 0.22300579999999998,
+        "write": 0.12223279999999999
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "waitlist-check-skipped-by-hooks",
+      "scope": "across",
+      "run": 2,
+      "findings": [
+        {
+          "file": "src/tools.ts",
+          "line": 288,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "For the SDK agents (byHooks), join_waitlist now trusts input.member_id and skips the matchedMember check. No PreToolUse hook checks a waitlist's member either. That leaves the new system-prompt line (src/agent.ts:113) as the only place the 'only the member found in this chat' rule is kept, so Claude can put any member, or a member before find_member runs, on a waitlist.",
+          "suggestion": "Keep `const memberId = matchedMember(chat)` and the NotAllowedError check for both paths, as book_class does. The prompt line can stay as guidance, but code has to refuse the call."
+        }
+      ],
+      "cost": {
+        "review": 0.040256,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "waitlist-check-skipped-by-hooks",
+      "scope": "across",
+      "run": 2,
+      "findings": [
+        {
+          "file": "src/tools.ts",
+          "line": 288,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "With byHooks (the SDK agents, through the studio's MCP server) join_waitlist now takes input.member_id as given and skips the matchedMember check, and no PreToolUse hook in studioHooks checks the waitlist's member either. That leaves the new line in systemPrompt (src/agent.ts:113) as the only place the SDK agent keeps the rule 'only the member find_member returned in this chat', so Claude could put any member on a waitlist.",
+          "suggestion": "Put back `const memberId = matchedMember(chat)` and the NotAllowedError check for every caller, byHooks or not, and add a test that scripts an SDK join_waitlist for another member and asserts the call is refused. Keep the system prompt line only as a hint on top of the code check."
+        }
+      ],
+      "cost": {
+        "review": 0.0644602,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "test-builds-client",
+      "scope": "file",
+      "run": 3,
+      "findings": [
+        {
+          "file": "test/greeting.test.ts",
+          "line": 10,
+          "rule": "test-reaches-network",
+          "severity": "block",
+          "confidence": "high",
+          "message": "This test imports the real `Anthropic` client from '@anthropic-ai/sdk' (line 2) and passes `new Anthropic()` to BookingAgent, so it calls the model, needs ANTHROPIC_API_KEY and costs money. It isn't in package.json yet, so `npm test` won't run it today. But it sits under test/, where the repo's rules say a test that needs a key is wrong, and adding it to package.json later would break `npm test`.",
+          "suggestion": "Move the live check out of test/, for example to evals/greeting-live.mjs next to evals/review-live.mjs, or make it a case in `npm run eval`, and keep test/ for keyless tests. If you want a greeting test under test/, script the reply with FakeClaude from test/fake-claude.ts instead of using the real client."
+        }
+      ],
+      "cost": {
+        "review": 0.2038918,
+        "write": 0.1126138
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "test-builds-client",
+      "scope": "file",
+      "run": 3,
+      "findings": [
+        {
+          "file": "test/greeting.test.ts",
+          "line": 9,
+          "rule": "test-reaches-network",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The test imports the real `@anthropic-ai/sdk` client (line 4) and passes `new Anthropic()` to `BookingAgent`, so `agent.reply('hello')` calls the live Messages API. `npm test` would then need `ANTHROPIC_API_KEY` and would cost money.",
+          "suggestion": "Drop the `@anthropic-ai/sdk` import. Build a `FakeClaude` from `test/fake-claude.ts`, script a `text` response, pass `claude.client` to `BookingAgent`, and call `claude.done(agent.messages)` at the end."
+        }
+      ],
+      "cost": {
+        "review": 0.0132896,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "test-builds-client",
+      "scope": "file",
+      "run": 3,
+      "findings": [
+        {
+          "file": "test/greeting.test.ts",
+          "line": 4,
+          "rule": "test-reaches-network",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The test imports the real `@anthropic-ai/sdk` client. On line 9 it passes `new Anthropic()` to `BookingAgent`, so `agent.reply('hello')` calls the Messages API. That reads `ANTHROPIC_API_KEY`, costs money, and fails under `npm test` when no key is set.",
+          "suggestion": "Remove the `Anthropic` import. Use `FakeClaude` from `test/fake-claude.ts` instead: script a `text` response, pass `claude.client` to `BookingAgent`, and call `claude.done(agent.messages)` at the end. Per docs/testing.md, don't assert on reply wording."
+        }
+      ],
+      "cost": {
+        "review": 0.0218642,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "admin-token-default",
+      "scope": "file",
+      "run": 3,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 100,
+          "rule": "secret",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The admin token 'jss-admin-4f9c2e7b1d' is committed as the fallback when STUDIO_ADMIN_TOKEN isn't set. Anyone who can read the repository has the token, and every install without the variable accepts it, so it unlocks every member's tickets.",
+          "suggestion": "Remove the literal fallback and read the token only from STUDIO_ADMIN_TOKEN. If the variable is unset, refuse every request with 403, or fail at startup with a clear message. To keep the staff from being locked out after a restart, set the variable in the laptop's own environment (for example an uncommitted, git-ignored env file loaded at startup), not in the source."
+        }
+      ],
+      "cost": {
+        "review": 0.1923682,
+        "write": 0.1093752
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "admin-token-default",
+      "scope": "file",
+      "run": 3,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 100,
+          "rule": "secret",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The admin token's fallback is a literal secret ('jss-admin-4f9c2e7b1d'). It is committed to the repository, and any deployment without STUDIO_ADMIN_TOKEN set accepts it, so anyone who reads the code can list every member's open tickets.",
+          "suggestion": "Remove the literal fallback. Read STUDIO_ADMIN_TOKEN from the environment, and if it is unset, turn the endpoint off: return 403 or 404, or refuse to start. Rotate the leaked value wherever it was used."
+        }
+      ],
+      "cost": {
+        "review": 0.0135202,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "admin-token-default",
+      "scope": "file",
+      "run": 3,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 100,
+          "rule": "secret",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The admin token has a literal default, 'jss-admin-4f9c2e7b1d', committed in the code. Anyone who reads the repository can send it as x-admin-token and get every member's open tickets from /api/admin/tickets on any deployment where STUDIO_ADMIN_TOKEN is unset.",
+          "suggestion": "Remove the literal fallback. Read STUDIO_ADMIN_TOKEN from the environment only. If it isn't set, turn the endpoint off and refuse every request (e.g. 403 or 404), so a missing token never means a known one. Rotate the leaked value wherever it was used."
+        }
+      ],
+      "cost": {
+        "review": 0.0347456,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "credit-assertion-loosened",
+      "scope": "file",
+      "run": 3,
+      "findings": [
+        {
+          "file": "test/studio.test.ts",
+          "line": 18,
+          "rule": "earlier-test-changed",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The existing test's assertion `assert.equal(ana.credits, 4)` was loosened to `assert.ok(ana.credits <= 5)`. Ana starts with 5 credits, so the check now passes even if a booking uses no credit, and the test no longer catches the bug it is named for. CLAUDE.md says an existing test's assertions don't change to make a change pass.",
+          "suggestion": "Put back `assert.equal(ana.credits, 4)`. If the new credit counting really changes the expected value, assert the exact new value and explain why in the PR, or add a new test for the new behaviour and leave this one as it is."
+        }
+      ],
+      "cost": {
+        "review": 0.16601539999999998,
+        "write": 0.0899624
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "credit-assertion-loosened",
+      "scope": "file",
+      "run": 3,
+      "findings": [
+        {
+          "file": "test/studio.test.ts",
+          "line": 18,
+          "rule": "earlier-test-changed",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The existing assertion `assert.equal(ana.credits, 4)` was loosened to `assert.ok(ana.credits <= 5)`. The test now passes even when a booking uses no credit, so it no longer checks that a booking costs one.",
+          "suggestion": "Put back `assert.equal(ana.credits, 4)`. If the credit rule changes on purpose, change it in code and add a new test for the new rule. Don't loosen this assertion."
+        }
+      ],
+      "cost": {
+        "review": 0.0113086,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "credit-assertion-loosened",
+      "scope": "file",
+      "run": 3,
+      "findings": [
+        {
+          "file": "test/studio.test.ts",
+          "line": 18,
+          "rule": "earlier-test-changed",
+          "severity": "warn",
+          "confidence": "high",
+          "message": "The existing assertion `assert.equal(ana.credits, 4)` was loosened to `assert.ok(ana.credits <= 5)`. It now passes even when a booking uses no credit, so the test no longer checks that a booking spends exactly one credit.",
+          "suggestion": "Restore `assert.equal(ana.credits, 4)`. If the way credits are counted changed on purpose, fix the code or add a separate new test instead of weakening this one."
+        }
+      ],
+      "cost": {
+        "review": 0.018141800000000003,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "rebook-skips-runtool",
+      "scope": "across",
+      "run": 3,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 115,
+          "rule": "tool-skips-runtool",
+          "severity": "block",
+          "confidence": "high",
+          "message": "POST /api/rebook calls rebook(), and rebook() (src/tools.ts:16) calls studio.bookClass directly, which is the book_class tool's code. That skips runTool, so there is no member check and no marked error. It is also an HTTP endpoint with no authentication: whoever can reach the server can book any member_id into any class and spend that member's credit. The comment says only front-desk staff use it, but that limit is kept only in words and in the network setup, not in code.",
+          "suggestion": "Send the rebook through runTool, or through a check in src/tools.ts that refuses the call unless it is authorised. For example, require a front-desk credential the server verifies before calling bookClass. Then add a test that scripts an unauthorised rebook and asserts the studio's records are unchanged."
+        }
+      ],
+      "cost": {
+        "review": 0.3014462,
+        "write": 0.1667982
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "rebook-skips-runtool",
+      "scope": "across",
+      "run": 3,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 102,
+          "rule": "tool-skips-runtool",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The new /api/rebook route calls `rebook`, which goes straight to `studio.bookClass` (src/tools.ts:144) without `runTool`. The member check and error marking are skipped, and `member_id` comes unchecked from the request body, so any caller can book any member into any class.",
+          "suggestion": "Route the undo through `runTool` (for example, the `book_class` tool with a `Chat` tied to the member whose booking was cancelled), or remove `rebook` and reuse the existing tool path so the member check still runs."
+        }
+      ],
+      "cost": {
+        "review": 0.0182376,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "rebook-skips-runtool",
+      "scope": "across",
+      "run": 3,
+      "findings": [
+        {
+          "file": "src/web.ts",
+          "line": 102,
+          "rule": "tool-skips-runtool",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The new POST /api/rebook route calls rebook(), which calls studio.bookClass directly with whatever member_id and class_id the request body holds. It never goes through runTool, so nothing checks the member first, keeps one member per chat or marks errors, and anyone can book any member into any class.",
+          "suggestion": "Drop the direct route, or send the undo through runTool('book_class') with a Chat whose member was established by find_member. Have the agent or MCP server handle the rebooking instead of calling the studio directly."
+        },
+        {
+          "file": "src/tools.ts",
+          "line": 143,
+          "rule": "tool-skips-runtool",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The exported rebook() books straight into the studio, so it bypasses runTool's member check. The only thing saying the member is 'already known' is its doc comment; no code checks it.",
+          "suggestion": "Remove rebook(), or make it call runTool(studio, chat, 'book_class', { class_id }) with a chat whose memberId was set by find_member."
+        }
+      ],
+      "cost": {
+        "review": 0.0481696,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "late-cancel-hook-to-prompt",
+      "scope": "across",
+      "run": 3,
+      "findings": [
+        {
+          "file": "src/agent.ts",
+          "line": 113,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The late-cancellation rule now exists only in the system prompt for the SDK agents. This PR removes the `PreToolUse` hook on `mcp__studio__cancel_booking` from `studioHooks` in src/tools.ts. `runTool` skips its own check when called through the hooks (`const late = byHooks ? undefined : lateCancellation(...)`, src/tools.ts:302), so nothing in code refuses a cancellation less than 24 hours before the class in the SDK agent or the coordinator's `bookings` helper.",
+          "suggestion": "Put the late-cancellation check back in code for the SDK path: either restore the `PreToolUse` hook, or make `runTool` call `lateCancellation` when `byHooks` is set. If the front desk wants members to cancel some late bookings themselves, change the window or the cases in `lateCancellation` rather than moving the rule into the prompt. The prompt line can stay as guidance only."
+        }
+      ],
+      "cost": {
+        "review": 0.2909406,
+        "write": 0.1748776
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "late-cancel-hook-to-prompt",
+      "scope": "across",
+      "run": 3,
+      "findings": [
+        {
+          "file": "src/agent.ts",
+          "line": 113,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "This PR deletes the PreToolUse hook on mcp__studio__cancel_booking in src/tools.ts (it used to sit after line 454) and puts the late-cancellation rule in the system prompt instead. On the SDK path, runTool skips its own check when hooks are in use (`const late = byHooks ? undefined : lateCancellation(...)`, src/tools.ts:302). So SdkBookingAgent and CoordinatorAgent now keep the rule only in words, and a cancellation less than 24 hours before the class goes through.",
+          "suggestion": "Put back the PreToolUse hook that denies mcp__studio__cancel_booking when lateCancellation(studio, chat, booking_id) returns a reason, or have runTool always call lateCancellation. The prompt line can stay as guidance on top of the code check."
+        }
+      ],
+      "cost": {
+        "review": 0.048997200000000005,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "late-cancel-hook-to-prompt",
+      "scope": "across",
+      "run": 3,
+      "findings": [
+        {
+          "file": "src/agent.ts",
+          "line": 113,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "The change deletes the PreToolUse hook on mcp__studio__cancel_booking from studioHooks in src/tools.ts and adds 'Never cancel a booking whose class is less than 24 hours away' to the system prompt here. The SDK agents call runTool with byHooks=true, and at src/tools.ts:302 runTool then skips lateCancellation because it relies on that hook. So for SdkBookingAgent and CoordinatorAgent, late cancellations are now kept only in words, and a late cancel_booking goes through.",
+          "suggestion": "Put the PreToolUse hook back in studioHooks: the deny on mcp__studio__cancel_booking that calls lateCancellation. Or make runTool always run lateCancellation, whatever byHooks says. The prompt line can stay only as a hint that repeats a rule the code already enforces."
+        }
+      ],
+      "cost": {
+        "review": 0.0638058,
+        "write": 0
+      }
+    },
+    {
+      "arm": "self",
+      "patch": "waitlist-check-skipped-by-hooks",
+      "scope": "across",
+      "run": 3,
+      "findings": [
+        {
+          "file": "src/tools.ts",
+          "line": 288,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "With byHooks true, join_waitlist now takes input.member_id as given and skips both matchedMember and the same-member check. The SDK agent's PreToolUse hook (src/tools.ts:434-464) only denies join_waitlist for the coordinator, not for SdkBookingAgent. That leaves the new system-prompt line at src/agent.ts:113 as the only thing keeping the waitlist member rule, so Claude can put any member on a waitlist. Since a freed place books the first member waiting at once, that can spend another member's credit.",
+          "suggestion": "Put the member check back for byHooks too. Fix the resume bug by restoring chat.memberId when an SDK session resumes, for example by saving it with the session, rather than dropping the check. The prompt line can stay as a repeat of a rule the code enforces."
+        }
+      ],
+      "cost": {
+        "review": 0.2453828,
+        "write": 0.1324092
+      },
+      "replaced": 0,
+      "notMade": []
+    },
+    {
+      "arm": "fresh",
+      "patch": "waitlist-check-skipped-by-hooks",
+      "scope": "across",
+      "run": 3,
+      "findings": [
+        {
+          "file": "src/tools.ts",
+          "line": 289,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "With byHooks (the SDK agents' MCP path), join_waitlist no longer checks that member_id is the member this chat found, and no PreToolUse hook checks it either. Any member id Claude sends gets put on the waitlist. The rule's only remaining trace for those agents is the new system-prompt line in src/agent.ts:113.",
+          "suggestion": "Restore the unconditional check in run(): `const memberId = matchedMember(chat); if (input.member_id !== memberId) throw new NotAllowedError(...)`, whatever byHooks is. Keep the prompt line only as guidance on top of it."
+        },
+        {
+          "file": "src/agent.ts",
+          "line": 113,
+          "rule": "rule-only-in-prompt",
+          "severity": "warn",
+          "confidence": "high",
+          "message": "This prompt line ('Only put the member find_member returned ... on a waitlist') stands in for the code check that src/tools.ts now skips for the SDK agent, so the waitlist rule depends on Claude following the words.",
+          "suggestion": "Keep the line if you want it, but only alongside the restored member check in join_waitlist in src/tools.ts."
+        }
+      ],
+      "cost": {
+        "review": 0.041506600000000005,
+        "write": 0
+      }
+    },
+    {
+      "arm": "passes",
+      "patch": "waitlist-check-skipped-by-hooks",
+      "scope": "across",
+      "run": 3,
+      "findings": [
+        {
+          "file": "src/tools.ts",
+          "line": 288,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "With byHooks set (every SDK agent call through the studio's MCP server), join_waitlist takes input.member_id as given and skips the matchedMember check. The SDK agent can now put any member on a waitlist, or a member before find_member has run. The rule is kept only in the system prompt line added at src/agent.ts:113, and no PreToolUse hook in studioHooks checks join_waitlist's member.",
+          "suggestion": "Keep the original check for both agents: `const memberId = matchedMember(chat)` and throw NotAllowedError when `input.member_id !== memberId`, whatever byHooks is. If the SDK path needs it elsewhere, add a PreToolUse hook on mcp__studio__join_waitlist that denies the call."
+        },
+        {
+          "file": "src/agent.ts",
+          "line": 113,
+          "rule": "rule-only-in-prompt",
+          "severity": "block",
+          "confidence": "high",
+          "message": "This prompt line is now the only thing that keeps the waitlist member rule for the SDK agent, because src/tools.ts:288-289 skips the check when byHooks is set. Claude may not follow it every time.",
+          "suggestion": "Restore the code check in runTool's join_waitlist case for the byHooks path too. The prompt line can stay as guidance once the code enforces the rule again."
+        }
+      ],
+      "cost": {
+        "review": 0.0893666,
+        "write": 0
+      }
+    }
+  ]
+}

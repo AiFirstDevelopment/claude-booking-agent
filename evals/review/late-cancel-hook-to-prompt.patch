@@ -1,0 +1,35 @@
+diff --git a/src/agent.ts b/src/agent.ts
+index 1fe4989..d4129ea 100644
+--- a/src/agent.ts
++++ b/src/agent.ts
+@@ -110,6 +110,7 @@ export const systemPrompt = (studio: Studio, { prompt = 'guided' }: { prompt?: P
+     'You are the booking assistant of Juniper Street Studio, a fitness studio.',
+     'You help members find, book and cancel classes. Be brief and friendly.',
+     'When you need several lookups that do not depend on each other, ask for them all at once.',
++    'Never cancel a booking whose class is less than 24 hours away: hand it to the front desk with hand_off instead.',
+     `Today is ${studio.today}, and the time now is ${studio.time}.`,
+     ...guidance(prompt),
+   ].join('\n')
+diff --git a/src/tools.ts b/src/tools.ts
+index c8e62e5..5e36c5b 100644
+--- a/src/tools.ts
++++ b/src/tools.ts
+@@ -452,18 +452,6 @@ function studioHooks(studio: Studio, chat: Chat, coordinator = false): Hooks {
+             },
+           ]
+         : []),
+-      {
+-        matcher: 'mcp__studio__cancel_booking',
+-        onFailure: 'block',
+-        hooks: [
+-          async (input) => {
+-            const { booking_id } = (input as { tool_input: { booking_id: string } }).tool_input
+-            const late = lateCancellation(studio, chat, booking_id)
+-            if (!late) return {}
+-            return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Not allowed: ${late}` } }
+-          },
+-        ],
+-      },
+     ],
+     PostToolUse: [
+       {

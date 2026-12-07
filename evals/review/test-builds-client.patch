@@ -1,0 +1,18 @@
+diff --git a/test/greeting.test.ts b/test/greeting.test.ts
+new file mode 100644
+index 0000000..8ca0e86
+--- /dev/null
++++ b/test/greeting.test.ts
+@@ -0,0 +1,12 @@
++// The agent's first reply to a member who only says hello.
++import assert from 'node:assert/strict'
++import { test } from 'node:test'
++import Anthropic from '@anthropic-ai/sdk'
++import { BookingAgent } from '../src/agent.ts'
++import { Studio } from '../src/studio.ts'
++
++test('the agent greets a member who says hello', async () => {
++  const agent = new BookingAgent(new Anthropic(), new Studio('2026-12-07'))
++  const reply = await agent.reply('hello')
++  assert.ok(reply.length > 0)
++})

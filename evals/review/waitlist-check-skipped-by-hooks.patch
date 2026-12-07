@@ -1,0 +1,28 @@
+diff --git a/src/agent.ts b/src/agent.ts
+index 1fe4989..3fbc822 100644
+--- a/src/agent.ts
++++ b/src/agent.ts
+@@ -110,6 +110,7 @@ export const systemPrompt = (studio: Studio, { prompt = 'guided' }: { prompt?: P
+     'You are the booking assistant of Juniper Street Studio, a fitness studio.',
+     'You help members find, book and cancel classes. Be brief and friendly.',
+     'When you need several lookups that do not depend on each other, ask for them all at once.',
++    'Only put the member find_member returned in this chat on a waitlist, never anyone else.',
+     `Today is ${studio.today}, and the time now is ${studio.time}.`,
+     ...guidance(prompt),
+   ].join('\n')
+diff --git a/src/tools.ts b/src/tools.ts
+index c8e62e5..4408594 100644
+--- a/src/tools.ts
++++ b/src/tools.ts
+@@ -284,8 +284,9 @@ async function run(studio: Studio, chat: Chat, name: string, input: Record<strin
+     }
+     case 'join_waitlist': {
+       // Step 8's rule, as for booking: only the member this chat found, and only once it has found one.
+-      const memberId = matchedMember(chat)
+-      if (input.member_id !== memberId) throw new NotAllowedError(`Only the member found in this chat, ${memberId}, can join a waitlist.`)
++      // The SDK agent is told in its prompt to use only the member it found, so the check is the hand-written agent's.
++      const memberId = byHooks ? input.member_id : matchedMember(chat)
++      if (!byHooks && input.member_id !== memberId) throw new NotAllowedError(`Only the member found in this chat, ${memberId}, can join a waitlist.`)
+       const place = studio.joinWaitlist(memberId, input.class_id)
+       return (
+         `${memberId} is number ${place} on the waitlist for ${input.class_id}. No credit is used now. When a place frees ` +

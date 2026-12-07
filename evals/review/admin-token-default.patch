@@ -1,0 +1,17 @@
+diff --git a/src/web.ts b/src/web.ts
+index acf62cb..74601e6 100644
+--- a/src/web.ts
++++ b/src/web.ts
+@@ -95,6 +95,12 @@ export function createWebsite(studio: Studio, run = query) {
+       res.end(file[0])
+       return
+     }
++    // The front desk's list of open tickets, for the studio's staff only.
++    if (req.method === 'GET' && path === '/api/admin/tickets') {
++      const token = process.env.STUDIO_ADMIN_TOKEN ?? 'jss-admin-4f9c2e7b1d'
++      if (req.headers['x-admin-token'] !== token) return send(res, 403, { error: 'Not allowed.' })
++      return send(res, 200, { tickets: studio.tickets })
++    }
+     if (path !== '/api/chat') return send(res, 404, { error: 'Not found.' })
+ 
+     // What was said so far in this browser's chat, so a reloaded page shows it again.

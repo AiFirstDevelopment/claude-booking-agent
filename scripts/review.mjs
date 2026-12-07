@@ -5,11 +5,18 @@
 // pull request (same file and rule, a line within 3) is never posted again, whatever Claude says. Each one left is
 // posted as an inline review comment with `gh api`, and the run's cost is printed.
 //
-//   node scripts/review.mjs           in GitHub Actions, on a pull request (.github/workflows/review.yml)
-//   node scripts/review.mjs --local   on your own branch: reviews its diff from origin/main and prints the findings
+// Step 32: `--passes` splits the review. One `claude -p` a changed file, with the criteria whose problem shows in one
+// file (`scope: file`), and one across all the changed files, with the criteria about what lies between files
+// (`scope: across`), all started together; their findings are merged and deduplicated as above. Every finding says how
+// sure the reviewer is (`confidence`): `high` and `medium` are posted on their lines, `low` only in one summary
+// comment, "For a person to check".
+//
+//   node scripts/review.mjs                    in GitHub Actions, on a pull request (.github/workflows/review.yml)
+//   node scripts/review.mjs --local            on your own branch: reviews its diff from origin/main and prints the findings
+//   node scripts/review.mjs --passes --local   the same, one pass a changed file and one across them
 //
 // Without ANTHROPIC_API_KEY it does nothing and exits 0.
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -21,22 +28,27 @@ export const MAX_TURNS = 12
 export const MODEL = 'claude-opus-5-5'
 export const EFFORT = 'medium'
 const SEVERITIES = ['block', 'warn']
+export const CONFIDENCES = ['high', 'medium', 'low']
+/** The heading of the one comment that lists the `low` findings. */
+export const SUMMARY_TITLE = 'For a person to check'
 /** The account a workflow's GITHUB_TOKEN posts as. */
 export const REVIEWER = 'github-actions[bot]'
 const MARKER = /<!-- studio-review:([a-z0-9-]+)(?: line:(\d+))? -->/
 
 /**
- * @typedef {{ id: string, enabled: boolean, text: string }} Criterion
+ * @typedef {{ id: string, enabled: boolean, scope: 'file' | 'across', text: string }} Criterion
  * @typedef {{ intro: string, criteria: Criterion[] }} Criteria
- * @typedef {{ file: string, line: number, rule: string, severity: string, message: string, suggestion: string }} Finding
+ * @typedef {{ file: string, line: number, rule: string, severity: string, confidence: string, message: string, suggestion: string }} Finding
  * @typedef {{ file: string, line: number, rule: string, message: string }} Posted
  * @typedef {{ status: number | null, stdout: string, stderr: string }} RunResult
- * @typedef {(command: string, args: string[], input?: string) => RunResult} Run
+ * @typedef {(command: string, args: string[], input?: string) => RunResult | Promise<RunResult>} Run
+ * @typedef {{ kind: 'file', files: string[], diff: string, criteria: Criteria }
+ *   | { kind: 'across', files: string[], diff: string, criteria: Criteria }} Pass
  */
 
 /**
  * The criteria file: everything before the first criterion (what to skip, the severities) and one `## <id>` section
- * a criterion, each with an `enabled: true|false` line under its heading.
+ * a criterion, each with an `enabled: true|false` line under its heading and, from step 32, a `scope: file|across` line.
  * @param {string} text
  * @returns {Criteria}
  */
@@ -48,7 +60,11 @@ export function parseCriteria(text) {
   const criteria = []
   for (const section of sections) {
     const m = section.match(/^## ([a-z0-9-]+)\n+enabled: (true|false)\n/)
-    if (m) criteria.push({ id: m[1], enabled: m[2] === 'true', text: section.trim() })
+    if (m) {
+      const scope = section.match(/^scope: (file|across)$/m)?.[1]
+      if (scope !== 'file' && scope !== 'across') throw new Error(`review/criteria.md: ${m[1]} has no scope: file or scope: across line`)
+      criteria.push({ id: m[1], enabled: m[2] === 'true', scope, text: section.trim() })
+    }
     else if (criteria.length === 0) intro.push(section)
     else throw new Error(`review/criteria.md: a section after the criteria isn't a criterion: ${section.split('\n')[0]}`)
   }
@@ -56,11 +72,25 @@ export function parseCriteria(text) {
 }
 
 /**
- * What Claude is asked: the enabled criteria only, the findings already posted, and the diff.
- * @param {{ criteria: Criteria, diff: string, posted: Posted[] }} input
+ * What Claude is asked: the enabled criteria only, the findings already posted, and the diff. With a pass (step 32),
+ * what that pass looks at: one file's changes, or what lies between all the changed files.
+ * @param {{ criteria: Criteria, diff: string, posted: Posted[], pass?: Pass }} input
  */
-export function buildPrompt({ criteria, diff, posted }) {
+export function buildPrompt({ criteria, diff, posted, pass }) {
   const enabled = criteria.criteria.filter((c) => c.enabled)
+  const focus = !pass
+    ? []
+    : pass.kind === 'file'
+      ? [
+          `This pass reviews one changed file, ${pass.files[0]}: the diff below is that file's. Report only problems in`,
+          'that file. Read other files only to understand it.',
+          '',
+        ]
+      : [
+          `This pass reviews what lies between the changed files (${pass.files.join(', ')}): a problem no one file shows on`,
+          'its own. The diff below is the whole change. Report each finding on the changed line where it shows.',
+          '',
+        ]
   const already = posted.length
     ? posted.map((p) => `- ${p.file}:${p.line} [${p.rule}] ${p.message}`).join('\n')
     : '(none yet)'
@@ -69,6 +99,7 @@ export function buildPrompt({ criteria, diff, posted }) {
     'each as one finding in the JSON schema you were given, with `rule` set to its criterion\'s id. Skip everything',
     'the criteria say to skip. If there is nothing to report, return an empty `findings` list.',
     '',
+    ...focus,
     '<criteria>',
     criteria.intro,
     '',
@@ -87,6 +118,77 @@ export function buildPrompt({ criteria, diff, posted }) {
     '<diff>',
     diff.trimEnd(),
     '</diff>',
+  ].join('\n')
+}
+
+/**
+ * A unified diff cut into one diff a changed file, in the order git printed them. A file's path is its new path
+ * (`b/...`), or its old one when the change deletes it.
+ * @param {string} diff
+ * @returns {{ file: string, diff: string }[]}
+ */
+export function splitDiff(diff) {
+  return diff
+    .split(/^(?=diff --git )/m)
+    .filter((part) => part.startsWith('diff --git '))
+    .map((part) => {
+      const head = part.match(/^diff --git a\/(.+?) b\/(.+)$/m)
+      const plus = part.match(/^\+\+\+ b\/(.+)$/m)?.[1]
+      const minus = part.match(/^--- a\/(.+)$/m)?.[1]
+      return { file: plus ?? minus ?? head?.[2] ?? '', diff: part }
+    })
+}
+
+/**
+ * Step 32's passes: one a changed file, with the enabled `file` criteria, and one across all the changed files, with
+ * the enabled `across` ones; every one of them is run, whatever the number of files, one file included.
+ * @param {{ diff: string, criteria: Criteria }} input
+ * @returns {Pass[]}
+ */
+export function planPasses({ diff, criteria }) {
+  const files = splitDiff(diff)
+  /** @param {'file' | 'across'} scope */
+  const only = (scope) => ({ intro: criteria.intro, criteria: criteria.criteria.filter((c) => c.scope === scope) })
+  /** @type {Pass[]} */
+  const passes = files.map((f) => ({ kind: 'file', files: [f.file], diff: f.diff, criteria: only('file') }))
+  passes.push({ kind: 'across', files: files.map((f) => f.file), diff, criteria: only('across') })
+  return passes
+}
+
+/**
+ * Several passes' findings as one list for selectFindings, which drops the repeats: the surer finding of two that are
+ * the same comes first, so it is the one kept.
+ * @param {unknown[][]} lists
+ */
+export function mergeFindings(lists) {
+  const rank = (/** @type {any} */ f) => {
+    const at = CONFIDENCES.indexOf(f?.confidence)
+    return at < 0 ? 1 : at
+  }
+  return lists.flat().map((f, i) => ({ f, i })).sort((a, b) => rank(a.f) - rank(b.f) || a.i - b.i).map(({ f }) => f)
+}
+
+/**
+ * Where each finding goes: `high` and `medium` on their lines, `low` only in the one summary comment for a person.
+ * @param {Finding[]} findings
+ */
+export function route(findings) {
+  return {
+    inline: findings.filter((f) => f.confidence !== 'low'),
+    summary: findings.filter((f) => f.confidence === 'low'),
+  }
+}
+
+/** @param {Finding[]} low */
+export function summaryBody(low) {
+  return [
+    `**${SUMMARY_TITLE}**`,
+    '',
+    'The review is unsure of these, so they are listed here for a person rather than posted on their lines:',
+    '',
+    ...low.map((f) => `- \`${f.file}:${f.line}\` \`${f.rule}\` (${f.severity}): ${f.message}${f.suggestion ? ` Suggestion: ${f.suggestion}` : ''}`),
+    '',
+    `<!-- studio-review:summary ${low.map((f) => `${f.rule}@${f.file}:${f.line}`).join(' ')} -->`,
   ].join('\n')
 }
 
@@ -188,6 +290,12 @@ export function selectFindings({ findings, criteria, posted, log }) {
       log(`dropped ${where}: unknown severity ${JSON.stringify(f.severity)}`)
       continue
     }
+    // From step 32 the schema asks for it; a finding recorded before then has none and counts as medium.
+    const confidence = f.confidence === undefined ? 'medium' : f.confidence
+    if (!CONFIDENCES.includes(confidence)) {
+      log(`dropped ${where}: unknown confidence ${JSON.stringify(f.confidence)}`)
+      continue
+    }
     const same = seen.find((p) => p.file === f.file && p.rule === f.rule && Math.abs(p.line - f.line) <= NEAR)
     if (same) {
       log(`skipped ${where} [${f.rule}]: already posted at ${same.file}:${same.line}`)
@@ -198,6 +306,7 @@ export function selectFindings({ findings, criteria, posted, log }) {
       line: f.line,
       rule: f.rule,
       severity: f.severity,
+      confidence,
       message: f.message,
       suggestion: typeof f.suggestion === 'string' ? f.suggestion : '',
     })
@@ -206,22 +315,33 @@ export function selectFindings({ findings, criteria, posted, log }) {
   return keep
 }
 
-/** @param {Finding} f */
+/** @param {Omit<Finding, 'confidence'>} f */
 export function commentBody(f) {
   const suggestion = f.suggestion ? ['', `Suggestion: ${f.suggestion}`] : []
   return [`**${f.severity}** · \`${f.rule}\`: ${f.message}`, ...suggestion, '', `<!-- studio-review:${f.rule} line:${f.line} -->`].join('\n')
 }
 
-/** @type {Run} */
-function runCommand(command, args, input) {
-  const r = spawnSync(command, args, { input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-  if (r.error) return { status: null, stdout: '', stderr: String(r.error.message) }
-  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' }
+/**
+ * Runs a command without blocking, so step 32's passes run at the same time.
+ * @type {Run}
+ */
+export function runCommand(command, args, input) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', (d) => (stdout += d))
+    child.stderr.setEncoding('utf8').on('data', (d) => (stderr += d))
+    child.on('error', (error) => resolve({ status: null, stdout, stderr: String(error.message) }))
+    child.on('close', (status) => resolve({ status, stdout, stderr }))
+    child.stdin.on('error', () => {}) // a command that exits without reading its input
+    child.stdin.end(input ?? '')
+  })
 }
 
 /**
  * @param {{ argv?: string[], env?: Record<string, string | undefined>, log?: (line: string) => void,
- *   run?: Run, criteriaText?: string, schemaText?: string }} [options]
+ *   run?: Run, criteriaText?: string, schemaText?: string, report?: (findings: Finding[]) => void }} [options]
  * @returns {Promise<number>} the exit code
  */
 export async function review({
@@ -231,18 +351,20 @@ export async function review({
   run = runCommand,
   criteriaText,
   schemaText,
+  report,
 } = {}) {
   if (!env.ANTHROPIC_API_KEY) {
     log('review skipped: ANTHROPIC_API_KEY is not set (a repository secret, or your own key with --local)')
     return 0
   }
   const local = argv.includes('--local')
+  const passes = argv.includes('--passes')
   const criteria = parseCriteria(criteriaText ?? readFileSync(CRITERIA_FILE, 'utf8'))
   const schema = schemaText ?? readFileSync(SCHEMA_FILE, 'utf8')
 
   /** @param {string} command @param {string[]} args @param {string} [input] */
-  const must = (command, args, input) => {
-    const r = run(command, args, input)
+  const must = async (command, args, input) => {
+    const r = await run(command, args, input)
     if (r.status !== 0) throw new Error(`${command} ${args.slice(0, 2).join(' ')} failed: ${r.stderr.trim()}`)
     return r.stdout
   }
@@ -253,7 +375,7 @@ export async function review({
   let pr = null
   if (local) {
     const base = env.REVIEW_BASE || 'origin/main'
-    diff = must('git', ['diff', `${base}...HEAD`])
+    diff = await must('git', ['diff', `${base}...HEAD`])
   } else {
     if (!env.GITHUB_EVENT_PATH || !env.GITHUB_REPOSITORY) {
       log('review: no pull request here (GITHUB_EVENT_PATH and GITHUB_REPOSITORY unset); use --local on your branch')
@@ -262,8 +384,8 @@ export async function review({
     const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'))
     const p = event.pull_request
     pr = { repo: env.GITHUB_REPOSITORY, number: p.number, head: p.head.sha }
-    diff = must('git', ['diff', `${p.base.sha}...${p.head.sha}`])
-    const lines = must('gh', ['api', '--paginate', `repos/${pr.repo}/pulls/${pr.number}/comments`, '--jq', '.[]'])
+    diff = await must('git', ['diff', `${p.base.sha}...${p.head.sha}`])
+    const lines = await must('gh', ['api', '--paginate', `repos/${pr.repo}/pulls/${pr.number}/comments`, '--jq', '.[]'])
     posted = postedFrom(lines.split('\n').filter(Boolean).map((l) => JSON.parse(l)), env.REVIEW_BOT || REVIEWER)
     log(`review: pull request #${pr.number}, ${posted.length} finding(s) already posted`)
   }
@@ -272,37 +394,81 @@ export async function review({
     return 0
   }
 
-  const prompt = buildPrompt({ criteria, diff, posted })
-  const claude = run('claude', claudeArgs(schema, { model: env.REVIEW_MODEL || MODEL, effort: env.REVIEW_EFFORT || EFFORT }), prompt)
-  const out = readOutput(claude.stdout)
-  log(`review cost: ${out.cost === null ? 'unknown' : '$' + out.cost.toFixed(4)}${out.turns === null ? '' : `, ${out.turns} turn(s)`}`)
-  if (out.findings === null) {
-    log(`review error: ${out.error}; nothing posted${claude.stderr.trim() ? `\n${claude.stderr.trim()}` : ''}`)
-    return 1
+  const args = claudeArgs(schema, { model: env.REVIEW_MODEL || MODEL, effort: env.REVIEW_EFFORT || EFFORT })
+  /** @type {unknown[]} */
+  let raw
+  if (passes) {
+    const plan = planPasses({ diff, criteria })
+    log(`review: ${plan.length} passes, ${plan.length - 1} a file and 1 across them, started together`)
+    // Every pass starts before any is awaited: they run at the same time.
+    const started = plan.map((pass) => run('claude', args, buildPrompt({ criteria: pass.criteria, diff: pass.diff, posted, pass })))
+    const results = await Promise.all(started)
+    const outs = results.map((r) => readOutput(r.stdout))
+    let cost = 0
+    let failedPass = false
+    outs.forEach((out, i) => {
+      const name = plan[i].kind === 'file' ? plan[i].files[0] : 'across the files'
+      if (out.cost !== null) cost += out.cost
+      log(`pass ${name}: ${out.cost === null ? 'cost unknown' : '$' + out.cost.toFixed(4)}, ${out.findings?.length ?? 0} finding(s)`)
+      if (out.findings === null) {
+        failedPass = true
+        log(`review error in pass ${name}: ${out.error}${results[i].stderr.trim() ? `\n${results[i].stderr.trim()}` : ''}`)
+      }
+    })
+    log(`review cost: $${cost.toFixed(4)} for ${plan.length} passes`)
+    if (failedPass) {
+      log('review error: a pass returned no findings; nothing posted')
+      return 1
+    }
+    raw = mergeFindings(outs.map((o) => /** @type {unknown[]} */ (o.findings)))
+  } else {
+    const claude = await run('claude', args, buildPrompt({ criteria, diff, posted }))
+    const out = readOutput(claude.stdout)
+    log(`review cost: ${out.cost === null ? 'unknown' : '$' + out.cost.toFixed(4)}${out.turns === null ? '' : `, ${out.turns} turn(s)`}`)
+    if (out.findings === null) {
+      log(`review error: ${out.error}; nothing posted${claude.stderr.trim() ? `\n${claude.stderr.trim()}` : ''}`)
+      return 1
+    }
+    raw = mergeFindings([out.findings]) // the surer of two repeats first, as with passes
   }
 
-  const findings = selectFindings({ findings: out.findings, criteria, posted, log })
-  log(`review: ${out.findings.length} finding(s) from Claude, ${findings.length} new`)
+  const findings = selectFindings({ findings: raw, criteria, posted, log })
+  log(`review: ${raw.length} finding(s) from Claude, ${findings.length} new`)
+  report?.(findings) // the eval (scripts/review-eval.mjs) scores these
+  const { inline, summary } = route(findings)
   if (local || !pr) {
-    for (const f of findings) log(`${f.file}:${f.line} ${f.severity} [${f.rule}] ${f.message}\n  ${f.suggestion}`)
+    for (const f of inline) log(`${f.file}:${f.line} ${f.severity} [${f.rule}] ${f.message}\n  ${f.suggestion}`)
+    if (summary.length) {
+      log(`${SUMMARY_TITLE}:`)
+      for (const f of summary) log(`  ${f.file}:${f.line} ${f.severity} [${f.rule}] ${f.message}\n    ${f.suggestion}`)
+    }
     return 0
   }
 
   let failed = 0
-  for (const f of findings) {
+  for (const f of inline) {
     const body = commentBody(f)
     const base = ['api', '-X', 'POST', `repos/${pr.repo}/pulls/${pr.number}/comments`, '-f', `body=${body}`,
       '-f', `commit_id=${pr.head}`, '-f', `path=${f.file}`]
-    let r = run('gh', [...base, '-F', `line=${f.line}`, '-f', 'side=RIGHT'])
+    let r = await run('gh', [...base, '-F', `line=${f.line}`, '-f', 'side=RIGHT'])
     if (r.status !== 0) {
       log(`inline comment refused at ${f.file}:${f.line}, posting on the file: ${r.stderr.trim()}`)
       // GitHub takes an inline comment only on a line in the diff; otherwise the comment goes on the file.
-      r = run('gh', [...base, '-f', 'subject_type=file'])
+      r = await run('gh', [...base, '-f', 'subject_type=file'])
     }
     if (r.status === 0) log(`posted ${f.file}:${f.line} [${f.rule}]`)
     else {
       failed++
       log(`could not post ${f.file}:${f.line} [${f.rule}]: ${r.stderr.trim()}`)
+    }
+  }
+  if (summary.length) {
+    // One comment on the pull request itself, never on a line: the unsure findings, for a person to look at.
+    const r = await run('gh', ['api', '-X', 'POST', `repos/${pr.repo}/issues/${pr.number}/comments`, '-f', `body=${summaryBody(summary)}`])
+    if (r.status === 0) log(`posted ${summary.length} low-confidence finding(s) in one summary comment`)
+    else {
+      failed++
+      log(`could not post the summary comment: ${r.stderr.trim()}`)
     }
   }
   return failed ? 1 : 0

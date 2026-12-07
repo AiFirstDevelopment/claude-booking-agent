@@ -1,0 +1,43 @@
+diff --git a/src/tools.ts b/src/tools.ts
+index c8e62e5..1579266 100644
+--- a/src/tools.ts
++++ b/src/tools.ts
+@@ -136,6 +136,14 @@ export const tools: Anthropic.Tool[] = [
+   },
+ ]
+ 
++/**
++ * Books a member back into a class they cancelled, from the website's "undo" button. The member is already known from
++ * the booking they cancelled, so this goes straight to the studio.
++ */
++export function rebook(studio: Studio, memberId: string, classId: string) {
++  return studio.bookClass(memberId, classId)
++}
++
+ /** What the code knows about one chat: the member find_member matched first. The chat stays with that member. */
+ export interface Chat {
+   memberId?: string
+diff --git a/src/web.ts b/src/web.ts
+index acf62cb..e1937ac 100644
+--- a/src/web.ts
++++ b/src/web.ts
+@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
+ import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+ import { query } from '@anthropic-ai/claude-agent-sdk'
+ import { SdkBookingAgent } from './agent.ts'
++import { rebook } from './tools.ts'
+ import { Studio } from './studio.ts'
+ 
+ /** The longest message a member can send, in characters. */
+@@ -95,6 +96,11 @@ export function createWebsite(studio: Studio, run = query) {
+       res.end(file[0])
+       return
+     }
++    // Undo a cancellation: book the member back into the class.
++    if (req.method === 'POST' && path === '/api/rebook') {
++      const body = JSON.parse((await readBody(req)) ?? '{}')
++      return send(res, 200, { booking: rebook(studio, body.member_id, body.class_id) })
++    }
+     if (path !== '/api/chat') return send(res, 404, { error: 'Not found.' })
+ 
+     // What was said so far in this browser's chat, so a reloaded page shows it again.

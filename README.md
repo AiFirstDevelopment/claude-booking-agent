@@ -705,6 +705,78 @@ reading the workflow's YAML, the fork guard and the permissions. No earlier test
 [Run Claude Code programmatically](https://code.claude.com/docs/en/headless) and
 [Claude Code GitHub Actions](https://code.claude.com/docs/en/github-actions).
 
+## A second reviewer that never saw the change
+
+When the session that wrote a change is asked to review it, it reviews with the reasons it had for writing it.
+Anthropic's [Best practices](https://code.claude.com/docs/en/best-practices) put it this way: "`/code-review` reviews
+the diff in a fresh subagent that never saw your conversation", and "A second session is also the easiest independent
+reviewer you can get." Step 32 measures that on the studio's own changes, and splits step 31's review into passes.
+
+- **Passes, a file and across files.** `node scripts/review.mjs --passes` runs one `claude -p` a changed file and one
+  across all the changed files, started together, and merges their findings, deduplicated as in step 31. Each
+  criterion in `review/criteria.md` now has a `scope`: `file` when one changed file shows the problem on its own (a test
+  that reaches the network, a secret, an earlier test's assertion changed), `across` when it lies between files (a call
+  in one file that skips the `runTool` another keeps; a rule taken out of the code in one file and put into a prompt in
+  another). A file's pass gets that file's diff and the `file` criteria; the pass across gets the whole diff and the
+  `across` ones, whatever the number of files. Each call does one job, the way
+  [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) describes parallel calls
+  that "review and flag the code" from different prompts.
+- **How sure the reviewer is.** Every finding has `confidence` (`high`, `medium` or `low`, in the schema). `high` and
+  `medium` are posted on their lines; `low` ones go into one summary comment on the pull request, "For a person to
+  check", never inline. The line between them is the studio's own, set from the eval below, not from the model's say-so.
+- **The workflow file is unchanged**: CI still runs the single review, and `--passes` is the studio's to switch on when
+  the numbers say so. The routing applies to the single review too: a `low` finding there also goes into the summary
+  comment, one each review, not deduplicated across pushes.
+
+Try it on your own branch, with your key:
+
+```bash
+node scripts/review.mjs --passes --local
+```
+
+### The eval
+
+`node scripts/review-eval.mjs` (on your key, about $18, stops at $25) plants six problems, each a patch on the
+`step-31` tag in `evals/review/` with one problem from the criteria, three of them across files, and reviews each
+three times in three arms:
+
+- `self`: Claude Code writes the change from a task prompt that gives its reasons and leads to the problem, then, in
+  the same session (`claude -p --resume`), is asked to review it. This is simulated: a writing session that doesn't
+  make the planted mistake is dropped and replaced.
+- `fresh`: `node scripts/review.mjs --local` on the patch, one `claude -p` that sees only the diff.
+- `passes`: `node scripts/review.mjs --passes --local`.
+
+A planted problem is caught only when a finding names one of its files and its rule, checked in code
+(`scorePlanted`). The results, in `evals/review/runs.json` and `evals/review/results.md`, on `claude-opus-5-5` at
+effort `medium`:
+
+| Arm | Caught | Across files | In one file | Findings matching no planted problem | Review cost | Cost in all |
+|---|---|---|---|---|---|---|
+| self | 18 of 18 | 9 of 9 | 9 of 9 | 1 | $4.33 | $6.77 |
+| fresh | 18 of 18 | 9 of 9 | 9 of 9 | 0 | $0.80 | $0.80 |
+| passes | 18 of 18 | 9 of 9 | 9 of 9 | 0 | $1.57 | $1.57 |
+
+Written down before the runs: `fresh` would catch more of the planted problems than `self`, and `passes` more of the
+three across files. The runs didn't show that: every arm caught all 18, the three cross-file problems included. Every
+writing session made its planted mistake on the first try (none was replaced). The `self` arm gave one finding that matched no
+planted problem; every finding of all three arms was `high` but that one (`medium`), so no finding went to the
+summary comment. What did differ is the cost: a review in the writing session cost $4.33 for 18 (it carries the
+whole session's context), a fresh one $0.80, and the passes $1.57. Three runs of six planted changes is small, and
+each planted problem here is one a criterion names outright; a subtler one may separate the arms where these didn't.
+
+Anthropic's [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices)
+say of adding "check your work" to a prompt that Claude Opus 5 "verifies its own work well without explicit
+instruction", so on that model the instruction only adds tokens; the case for a second reviewer rests on the fresh
+context, not on asking the same session to check harder.
+
+`npm test` runs none of it for real. It checks that a diff of three files makes four `claude -p` runs, started together,
+each file's pass with only its file's diff and the `file` criteria and the pass across with the whole diff and the
+`across` ones; that a `low` finding is never an inline comment and is listed in the one summary comment; that the same
+finding from two passes is posted once, the surer kept; that a failed pass posts nothing; that every criterion has a
+scope and the schema asks for `confidence`; that the scorer credits a finding only for the planted file and rule; that
+every planted patch applies and holds its problem; and that the table above is the committed runs, scored in code. No
+earlier test changed.
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -743,6 +815,10 @@ resources, two read-only tools) and `.mcp.json` until they pass.
 Step 31 adds the review: take its tests (`git checkout step-31 -- test package.json tsconfig.json evals README.md`: the live run's
 record and the README's cost line are measured, not written), then write `review/criteria.md`,
 `review/findings.schema.json`, `scripts/review.mjs` and `.github/workflows/review.yml` until they pass.
+Step 32 adds the passes, the confidence and the eval: take its tests and the eval's record
+(`git checkout step-32 -- test evals README.md`), then add `scope` and `confidence` to `review/criteria.md` and
+`review/findings.schema.json`, `--passes` and the routing to `scripts/review.mjs`, and write `scripts/review-eval.mjs`
+until they pass.
 
 After your change:
 
@@ -794,6 +870,7 @@ returns to the finished agent.
 | 29 | A long investigation that keeps its place: findings kept in `NOTES.md` (ignored by git) and read again after `/compact` or a resume, the session named and resumed with `claude --resume`, told what changed since, started fresh from the notes when its reads are stale, and forked to try a second layout; the result, `docs/rules.md`, where each rule is kept in each agent and the tests that see it refused, held to the code by `npm test` | [Context window](https://code.claude.com/docs/en/context-window), [CLI reference](https://code.claude.com/docs/en/cli-reference), [Effective context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) |
 | 30 | The team's MCP servers: a read-only studio server on stdio with the timetable and open tickets as resources and two tools whose descriptions say what they return, shared with GitHub's server in a committed `.mcp.json`, its token from `${STUDIO_GITHUB_TOKEN}`; one's own experiments in user scope | [MCP](https://code.claude.com/docs/en/mcp), [MCP resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources) |
 | 31 | A review on every pull request: `claude -p` in GitHub Actions against criteria that say what to report and what to skip, findings as JSON in a schema, each with its rule, posted as inline comments; a later push gets only new findings, checked in code; only for the repository's own branches | [Run Claude Code programmatically](https://code.claude.com/docs/en/headless), [Claude Code GitHub Actions](https://code.claude.com/docs/en/github-actions), [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) |
+| 32 | A second reviewer that never saw the change: one `claude -p` a changed file and one across them, started together; a `confidence` on every finding, `low` ones listed for a person in one summary comment, never inline; and an eval of six planted problems reviewed by the session that wrote them, by a fresh `claude -p`, and by the passes | [Best practices](https://code.claude.com/docs/en/best-practices), [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) |
 
 ## License
 

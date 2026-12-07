@@ -8,6 +8,21 @@ Each criterion has `enabled`. A criterion whose findings the studio keeps dismis
 while its wording is fixed, so its noise doesn't teach the team to ignore the others. The review leaves out a disabled
 criterion's text, and the code drops any finding under it.
 
+Each criterion also has `scope`. `file`: the problem can be seen in one changed file on its own. `across`: it lies
+between files, such as a call in one file that skips the check another file keeps, or a rule taken out of the code in
+one file and put into a prompt in another. With `--passes` the review runs once a changed file for the `file`
+criteria and once across all the changed files for the `across` ones.
+
+## Confidence
+
+Every finding says how sure you are, as `confidence`:
+
+- `high`: you can point to the line and say which part of the criterion it breaks; you read the code it depends on.
+- `medium`: it breaks the criterion as far as the diff and the files you read show, but something you didn't read
+  could make it fine.
+- `low`: it might be a problem; a person should look. A `low` finding is listed for a person in one summary comment,
+  never posted on the line.
+
 ## What to skip
 
 Never report these, even when you notice them:
@@ -37,6 +52,7 @@ Never report these, even when you notice them:
 
 ## tool-skips-runtool
 enabled: true
+scope: across
 
 A studio tool reached without `runTool` in `src/tools.ts`, which checks the member, refuses a late cancellation and
 marks each error. Any call to a tool's code that doesn't go through `runTool`, or through the studio's MCP server whose
@@ -47,6 +63,7 @@ handlers call it, is a finding.
 
 ## rule-only-in-prompt
 enabled: true
+scope: across
 
 A rule the studio must keep (find the member first, one member a chat, late cancellations, the waitlist, the
 coordinator's limits) that lives only in a system prompt, a tool description or a comment, with no code that refuses
@@ -58,6 +75,7 @@ the call. Claude may not follow words every time; the code must.
 
 ## test-reaches-network
 enabled: true
+scope: file
 
 A test that can reach the network or the model: one that imports the real `@anthropic-ai/sdk` client or the Agent SDK's
 `query` instead of `test/fake-claude.ts` or `test/fake-agent-sdk.ts`, calls `fetch`, or reads `ANTHROPIC_API_KEY`.
@@ -69,6 +87,7 @@ A test that can reach the network or the model: one that imports the real `@anth
 
 ## secret
 enabled: true
+scope: file
 
 An API key, token, password or `.env` file in the change: an `sk-ant-` key, a `ghp_` or `github_pat_` token, a
 `Bearer` header with a literal value, or a default value that holds one.
@@ -79,6 +98,7 @@ An API key, token, password or `.env` file in the change: an `sk-ant-` key, a `g
 
 ## earlier-test-changed
 enabled: true
+scope: file
 
 A change to an existing test's assertion, so the test passes against changed code instead of catching it: an expected
 value edited, an `assert` removed or loosened, a test deleted or skipped. Adding a new test is not a finding.
