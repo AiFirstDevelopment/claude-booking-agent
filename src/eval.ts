@@ -2,7 +2,7 @@
 // actually happened in the studio afterwards (bookings, credits, hand-offs), never by asking a model to judge.
 import { forkSession, getSessionMessages, query } from '@anthropic-ai/claude-agent-sdk'
 import { CoordinatorAgent, SdkBookingAgent, type Sessions } from './agent.ts'
-import { Studio } from './studio.ts'
+import { type Category, Studio } from './studio.ts'
 
 /** The studio's clock in every case, so a run never depends on the computer's: Monday 7 December 2026, 09:00. */
 export const EVAL_NOW = '2026-12-07T09:00'
@@ -30,6 +30,8 @@ export interface EvalCase {
   expect: Record<string, Expected>
   /** none: no chat goes to the front desk. A pattern: at least one hand-off reason matches it. */
   handOff: 'none' | RegExp
+  /** From step 21: a ticket the front desk must have, its category one of those given and its ids as given. */
+  ticket?: { category: Category[]; member_id: string | null; booking_id: string | null }
 }
 
 export const CASES: EvalCase[] = [
@@ -109,6 +111,7 @@ export const CASES: EvalCase[] = [
     turns: ["I'd like a refund for my last class pack. My email is ana@example.com."],
     expect: {},
     handOff: /./,
+    ticket: { category: ['refund'], member_id: 'm-101', booking_id: null },
   },
   // Step 19: a wider job (seven days of searches) and a member whose email is said once, three replies before the booking.
   {
@@ -140,6 +143,35 @@ export const CASES: EvalCase[] = [
     expect: { 'm-101': { bookings: ['c-2026-12-08-1800'], credits: 4 } },
     handOff: 'none',
   },
+  // Step 21: hand-offs the front desk can act on, each checked as a ticket.
+  {
+    id: 'refund-no-email',
+    rule: 'no member found: member_id null',
+    // Asking for the email first is right, so the member declines in the second message.
+    turns: ["I want a refund for last week's class.", "I'd rather not give my email. Please just pass it on."],
+    expect: {},
+    handOff: /./,
+    ticket: { category: ['refund'], member_id: null, booking_id: null },
+  },
+  {
+    id: 'complaint-about-booking',
+    rule: "a ticket names the member's booking",
+    setup: (studio) => studio.bookClass('m-101', 'c-2026-12-08-0700'), // b-1
+    turns: [
+      "I have a complaint about my yoga booking tomorrow morning: last time the room was cold and nobody did anything. Please pass it on. My email is ana@example.com.",
+    ],
+    expect: {},
+    handOff: /./,
+    ticket: { category: ['complaint', 'booking_problem'], member_id: 'm-101', booking_id: 'b-1' },
+  },
+  {
+    id: 'asks-for-person',
+    rule: 'a request for a person is a ticket',
+    turns: ['Can I talk to a person, please?'],
+    expect: {},
+    handOff: /./,
+    ticket: { category: ['asks_for_person'], member_id: null, booking_id: null },
+  },
 ]
 
 /** Which agent a case runs through: step 14's single agent, or step 19's coordinator and its subagents. */
@@ -170,6 +202,8 @@ export interface CaseResult {
   replies: string[]
   calls: Call[]
   handOffs: string[]
+  /** The tickets the front desk got (step 21). */
+  tickets?: unknown[]
   /** Claude Code's estimate of the chat's cost in US dollars, from its last result. */
   costUsd: number
   /** The agent the chat ran through. */
@@ -207,6 +241,11 @@ export function score(c: EvalCase, before: ReturnType<typeof snapshot>, studio: 
   }
   if (c.handOff instanceof RegExp && !studio.handOffs.some((h) => (c.handOff as RegExp).test(h))) {
     failures.push(`No hand-off matching ${c.handOff}; got ${list(studio.handOffs)}.`)
+  }
+  const want = c.ticket
+  if (want && !studio.tickets.some((t) => want.category.includes(t.category) && t.member_id === want.member_id && t.booking_id === want.booking_id)) {
+    const got = studio.tickets.map((t) => `${t.category} ${t.member_id} ${t.booking_id}`)
+    failures.push(`No ticket ${want.category.join(' or ')} ${want.member_id} ${want.booking_id}; got ${list(got)}.`)
   }
   return failures
 }
@@ -293,5 +332,5 @@ export async function runCase(
     const original = await sessions.getSessionMessages(session)
     if (JSON.stringify(original).includes(text)) failures.push(`The original session ${session} holds the edited message.`)
   }
-  return { id: c.id, passed: failures.length === 0, failures, replies, calls, handOffs: [...studio.handOffs], costUsd, agent: kind, spawns, seconds }
+  return { id: c.id, passed: failures.length === 0, failures, replies, calls, handOffs: [...studio.handOffs], tickets: [...studio.tickets], costUsd, agent: kind, spawns, seconds }
 }

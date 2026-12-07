@@ -251,6 +251,63 @@ mirrors them to storage you choose. The website of step 18 doesn't save or edit 
 member and the booking) and `edit-last-message` (the first message edited into a booking; the original session must not
 hold the edited text, checked with `getSessionMessages`).
 
+## A hand-off the front desk can act on
+
+Until step 21, `hand_off` took one sentence. A person at the front desk had to read the chat to learn who it was,
+which booking and what to do. From step 21 a hand-off is a ticket (`Ticket` in `src/studio.ts`), every field required:
+
+- `member_id`: the id `find_member` returned in this chat, or `null` when no member was found, never a guess
+  (`"type": ["string", "null"]`);
+- `category`: `late_cancellation`, `refund`, `membership`, `complaint`, `booking_problem`, `asks_for_person` or
+  `other`;
+- `detail`: what the category doesn't say (needed for `other`);
+- `booking_id`: the booking it is about, or `null`;
+- `what_to_do`: what the person at the front desk should do, in one sentence;
+- `reason`: what the member needs, for someone who hasn't read the chat (the sentence `hand_off` took before, still
+  in `studio.handOffs`).
+
+Strict tool use (step 7) makes the shape right: every field there, a category from the list, a string or `null`. It
+doesn't make a value true. A real member id that isn't this chat's, someone else's booking, a category that doesn't fit:
+those match the schema, so `validateHandOff` in `src/tools.ts` checks the values against the chat and the studio's
+records, and refuses each wrong one with the field and what to send instead:
+
+- `member_id` must be the member found in this chat; when none was found it must be `null` (`"No member has been
+  found in this chat, so member_id must be null. Ask for the member's email if the front desk needs it."`);
+- `booking_id` must be one of that member's bookings, and needs a `member_id`;
+- `late_cancellation` and `booking_problem` need a `booking_id`, `other` needs a `detail`, and a `late_cancellation`
+  must be of a class less than 24 hours away;
+- the category is compared in lower case, since Anthropic's docs say an enum value may come back in another
+  capitalization.
+
+A retry fixes a value the chat holds; no retry can produce a fact the chat doesn't hold. A member who never gave an
+email has no member id in the chat, so `null` is the only right value, and the code accepts it.
+
+The code's own hand-offs write tickets too, so the front desk has one list (`studio.tickets`): step 9's late
+cancellation is a `late_cancellation` with its booking, and step 3's limits and a refusal are `other`, with the reason
+as the detail. One hand-off is one ticket: after the code has handed a late cancellation to the front desk, Claude's
+own `hand_off` for the same booking answers "This is already with the front desk." and writes no second one.
+
+Every failed tool call now also ends with a line saying whether sending it again can work (`Try again: yes.` or `Try
+again: no.`), and `runTool` returns the same as a boolean, `tryAgain`, so code can read it without parsing the words.
+`is_error` is the only failure field the API has; `tryAgain` is this studio's own. A temporary failure and a ticket
+refused for a field Claude can correct say yes; a refusal by the studio or by the agent's rules says no. Each failure
+still starts with the words it has started with since step 5.
+
+On the SDK agent, the same fields are Zod fields (`z.string().nullable()`, `z.enum(...)`); the shape is checked after
+Claude writes the call, before the tool runs, and `validateHandOff` checks the values as for the hand-written agent,
+which sends `strict: true` itself.
+
+Two things this step doesn't use, and why. Forcing the tool with `tool_choice` `any` or `tool` returns a 400 on
+`claude-opus-5-5` ("Forced tool use not supported"); the docs' answer is `auto` with strict tool use, which the agent
+already sends. Structured outputs (`output_config.format` on the Messages API, `outputFormat` in the Agent SDK) shape
+the whole reply: a hand-off happens in a few chats, part-way through the loop, while the member still needs a sentence
+back. A tool call is an action Claude takes when it is needed; structured output is the shape of every answer.
+
+`npm run eval` checks tickets in code: the `refund` case expects a `refund` ticket for `m-101`, and three cases were
+added, `refund-no-email` (`member_id` null), `complaint-about-booking` (a `complaint` or `booking_problem` naming Ana's
+booking) and `asks-for-person`. The report also counts the `hand_off` calls refused and the chats where a refused one
+was followed by one that passed.
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -302,6 +359,7 @@ returns to the finished agent.
 | 18 | On the studio's website: a chat box on the studio's page, each browser with its own agent, all on one studio | [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview), [Sessions](https://code.claude.com/docs/en/agent-sdk/sessions), [Hosting the Agent SDK](https://code.claude.com/docs/en/agent-sdk/hosting) |
 | 19 | A coordinator and its subagents: a class finder that can only search and a bookings agent that can only act on one member's account, behind `BOOKING_AGENT=team` | [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents), [Create custom subagents](https://code.claude.com/docs/en/sub-agents), [TypeScript reference](https://code.claude.com/docs/en/agent-sdk/typescript), [Prompting Claude Opus 5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5), [Environment variables](https://code.claude.com/docs/en/env-vars) |
 | 20 | Sessions, resumed and forked: the chat saved beside its session after each reply, resumed after a restart, and the last message edited on a fork, the original kept | [Work with sessions](https://code.claude.com/docs/en/agent-sdk/sessions), [TypeScript reference](https://code.claude.com/docs/en/agent-sdk/typescript), [Persist sessions to external storage](https://code.claude.com/docs/en/agent-sdk/session-storage) |
+| 21 | A hand-off the front desk can act on: a ticket with the member, a category, the booking and what to do, its values checked in code; every failure says whether trying again can work | [Strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use), [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools), [Errors](https://platform.claude.com/docs/en/api/errors), [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs), [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) |
 
 ## License
 

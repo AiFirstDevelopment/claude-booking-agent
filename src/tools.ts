@@ -2,7 +2,7 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { createSdkMcpServer, type HookCallbackMatcher, type HookEvent, tool } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
-import { CLASS_TYPES, type ClassType, Studio, StudioError, type StudioClass, StudioUnavailableError } from './studio.ts'
+import { CATEGORIES, CLASS_TYPES, type Category, type ClassType, Studio, StudioError, type StudioClass, StudioUnavailableError, type Ticket } from './studio.ts'
 
 /** A cancellation closer to the class than this is a person's decision, not the agent's. */
 export const LATE_CANCELLATION_HOURS = 24
@@ -81,16 +81,31 @@ export const tools: Anthropic.Tool[] = [
   {
     name: 'hand_off',
     description:
-      'Hands the chat to a person at the front desk. Use it when the member asks for a person, or asks for ' +
-      'something these tools cannot do, such as a refund, a membership change or a complaint. The member is told ' +
-      'someone will follow up.',
+      'Hands the chat to a person at the front desk as a ticket they can act on without reading the chat. Use it ' +
+      'when the member asks for a person, or asks for something these tools cannot do, such as a refund, a ' +
+      'membership change or a complaint. The member is told someone will follow up. Categories: late_cancellation, ' +
+      `a booking the member wants cancelled less than ${LATE_CANCELLATION_HOURS} hours before its class; refund; ` +
+      'membership, credits or the membership itself; complaint; booking_problem, something wrong with a booking; ' +
+      'asks_for_person, the member asks to talk to someone; other, anything else, said in detail. member_id is the ' +
+      'id find_member returned in this chat, or null when no member has been found: never a guess.',
     strict: true,
     input_schema: {
       type: 'object',
       properties: {
+        member_id: {
+          type: ['string', 'null'],
+          description: 'The member id find_member returned in this chat, or null if no member was found: never a guess.',
+        },
+        category: { type: 'string', enum: [...CATEGORIES], description: 'What the hand-off is about.' },
+        detail: { type: 'string', description: 'What the category does not say; required for other. Empty if nothing.' },
+        booking_id: {
+          type: ['string', 'null'],
+          description: "The booking it is about, from find_member's bookings, or null. Needed for late_cancellation and booking_problem.",
+        },
+        what_to_do: { type: 'string', description: 'What the person at the front desk should do, in one sentence.' },
         reason: { type: 'string', description: 'What the member needs, in one sentence, for the person taking over.' },
       },
-      required: ['reason'],
+      required: ['member_id', 'category', 'detail', 'booking_id', 'what_to_do', 'reason'],
       additionalProperties: false,
     },
   },
@@ -99,6 +114,8 @@ export const tools: Anthropic.Tool[] = [
 /** What the code knows about one chat: the member find_member matched first. The chat stays with that member. */
 export interface Chat {
   memberId?: string
+  /** What this chat has handed to the front desk, as category and booking, so a hand-off makes one ticket (step 21). */
+  handedOff?: string[]
   /**
    * The member's facts as the SDK agent's hook last gave them to Claude, for each context that has seen them: 'main'
    * for the chat itself, and a subagent's agent_id for each subagent, which starts with a context of its own.
@@ -124,10 +141,18 @@ export function memberFacts(studio: Studio, chat: Chat): string | undefined {
 /** A tool call the agent's own rules refuse, whatever Claude asks: acting for a member other than the chat's own. */
 export class NotAllowedError extends Error {}
 
+/** A hand-off the agent's own rules refuse, for a field Claude can correct from the chat and send again (step 21). */
+export class TicketError extends Error {}
+
 /** What a tool sends back to Claude: what it found, or why it failed, marked as an error. */
 export interface ToolOutcome {
   content: string
   is_error?: boolean
+  /**
+   * From step 21, on a failure: whether sending the call again can work, for code to read without parsing the words.
+   * The content says the same in its last line, for Claude.
+   */
+  tryAgain?: boolean
 }
 
 /**
@@ -140,14 +165,21 @@ export async function runTool(studio: Studio, chat: Chat, name: string, input: u
   try {
     return { content: describe(name, args, await run(studio, chat, name, args, byHooks)) }
   } catch (error) {
-    if (error instanceof NotAllowedError) return { is_error: true, content: `Not allowed: ${error.message}` }
+    // Each failure starts with its kind, as since step 5; from step 21 a last line also says whether to try again.
+    const failed = (content: string, tryAgain: boolean): ToolOutcome => ({
+      is_error: true,
+      content: `${content}\nTry again: ${tryAgain ? 'yes' : 'no'}.`,
+      tryAgain,
+    })
+    if (error instanceof TicketError) return failed(`Ticket refused: ${error.message}`, true)
+    if (error instanceof NotAllowedError) return failed(`Not allowed: ${error.message}`, false)
     if (error instanceof StudioUnavailableError) {
-      return { is_error: true, content: `Temporary failure: ${error.message} Trying again in a moment may work.` }
+      return failed(`Temporary failure: ${error.message} Trying again in a moment may work.`, true)
     }
     if (error instanceof StudioError) {
-      return { is_error: true, content: `Refused by the studio: ${error.message} Trying again will not change this.` }
+      return failed(`Refused by the studio: ${error.message} Trying again will not change this.`, false)
     }
-    return { is_error: true, content: `Failed: ${(error as Error).message}` }
+    return failed(`Failed: ${(error as Error).message}`, false)
   }
 }
 
@@ -181,7 +213,15 @@ export function lateCancellation(studio: Studio, chat: Chat, bookingId: string):
   if (!booking) return undefined // Not the member's booking: the tool itself refuses it.
   const hours = studio.hoursUntil(booking.classId)
   if (hours >= LATE_CANCELLATION_HOURS) return undefined
-  studio.handOff(`Late cancellation: ${chat.memberId} asks to cancel ${booking.id}, ${booking.classId}, ${Math.floor(hours)} hours away.`)
+  const reason = `Late cancellation: ${chat.memberId} asks to cancel ${booking.id}, ${booking.classId}, ${Math.floor(hours)} hours away.`
+  handOff(studio, chat, reason, {
+    member_id: chat.memberId!,
+    category: 'late_cancellation',
+    detail: `${Math.floor(hours)} hours before the class.`,
+    booking_id: booking.id,
+    what_to_do: `Decide whether to cancel ${booking.id} this close to the class, and tell the member.`,
+    reason,
+  })
   return (
     `${booking.classId} is less than ${LATE_CANCELLATION_HOURS} hours away, so ${booking.id} can't be cancelled here. ` +
     'It has been passed to the front desk, who will decide and get back to the member.'
@@ -218,12 +258,67 @@ async function run(studio: Studio, chat: Chat, name: string, input: Record<strin
       if (late) throw new NotAllowedError(late)
       return studio.cancelBooking(booking.id)
     }
-    case 'hand_off':
-      studio.handOff(input.reason)
-      return 'The front desk will take over this chat.'
+    case 'hand_off': {
+      const ticket = validateHandOff(studio, chat, input as unknown as Ticket)
+      return handOff(studio, chat, ticket.reason, ticket) ? 'The front desk will take over this chat.' : 'This is already with the front desk.'
+    }
     default:
       throw new Error(`There is no tool called ${name}.`)
   }
+}
+
+/**
+ * Step 21: a hand-off's ticket checked against the chat and the studio's records. Strict tool use makes the shape
+ * right (every field, a category from the list, a string or null); only this checks the values are true. Each failure
+ * names the field and what to send instead. Returns the ticket, its category in lower case.
+ */
+export function validateHandOff(studio: Studio, chat: Chat, input: Ticket): Ticket {
+  // Anthropic's docs: an enum value may come back in another capitalization.
+  const category = String(input.category).toLowerCase() as Category
+  if (!CATEGORIES.includes(category)) throw new TicketError(`category ${input.category} is not one of ${CATEGORIES.join(', ')}.`)
+  const ticket = { ...input, category }
+  const { member_id, booking_id } = ticket
+  if (member_id !== null) {
+    if (!chat.memberId) {
+      throw new TicketError(
+        "No member has been found in this chat, so member_id must be null. Ask for the member's email if the front desk needs it.",
+      )
+    }
+    if (!studio.member(member_id)) throw new TicketError(`member_id ${member_id} is not a member. Send ${chat.memberId}, the member found in this chat.`)
+    if (member_id !== chat.memberId) throw new TicketError(`member_id ${member_id} is not the member found in this chat. Send ${chat.memberId}.`)
+  }
+  if (booking_id !== null) {
+    if (member_id === null) throw new TicketError('booking_id needs a member_id: a booking can only be passed on with its member. Send booking_id null.')
+    const booking = studio.bookingsFor(member_id).find((b) => b.id === booking_id)
+    if (!booking) throw new TicketError(`booking_id ${booking_id} is not one of ${member_id}'s bookings. Send one from find_member's bookings, or null.`)
+  }
+  if ((category === 'late_cancellation' || category === 'booking_problem') && booking_id === null) {
+    throw new TicketError(`category ${category} needs the booking_id of the booking it is about, from find_member's bookings.`)
+  }
+  if (category === 'other' && !ticket.detail.trim()) throw new TicketError('category other needs a detail saying what the member needs.')
+  if (category === 'late_cancellation') {
+    const booking = studio.bookingsFor(member_id!).find((b) => b.id === booking_id)!
+    const hours = studio.hoursUntil(booking.classId)
+    if (hours >= LATE_CANCELLATION_HOURS) {
+      throw new TicketError(
+        `${booking_id}'s class is ${Math.floor(hours)} hours away, so it is not a late cancellation: cancel_booking can cancel it.`,
+      )
+    }
+  }
+  return ticket
+}
+
+/**
+ * Hands the chat to the front desk with its ticket, once: a second hand-off of the same category and booking in this
+ * chat, such as Claude's own after the code's late cancellation, writes no second ticket. Says whether it wrote one.
+ */
+export function handOff(studio: Studio, chat: Chat, reason: string, ticket: Ticket): boolean {
+  // An other ticket is told apart by its detail too: two different things the tools can't do are two tickets.
+  const key = `${ticket.category}:${ticket.booking_id}${ticket.category === 'other' ? `:${ticket.detail}` : ''}`
+  if (chat.handedOff?.includes(key)) return false
+  chat.handedOff = [...(chat.handedOff ?? []), key]
+  studio.handOff(reason, ticket)
+  return true
 }
 
 /** Each tool's inputs for the Claude Agent SDK, which takes them as Zod fields: the same fields as the schemas above. */
@@ -232,7 +327,14 @@ const fields = {
   find_member: { email: z.email() },
   book_class: { member_id: z.string(), class_id: z.string() },
   cancel_booking: { booking_id: z.string() },
-  hand_off: { reason: z.string() },
+  hand_off: {
+    member_id: z.string().nullable(),
+    category: z.enum(CATEGORIES),
+    detail: z.string(),
+    booking_id: z.string().nullable(),
+    what_to_do: z.string(),
+    reason: z.string(),
+  },
 }
 
 /**

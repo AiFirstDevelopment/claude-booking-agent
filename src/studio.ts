@@ -33,6 +33,25 @@ export interface Booking {
   classId: string
 }
 
+/** What a chat handed to the front desk is about (step 21). */
+export const CATEGORIES = ['late_cancellation', 'refund', 'membership', 'complaint', 'booking_problem', 'asks_for_person', 'other'] as const
+export type Category = (typeof CATEGORIES)[number]
+
+/** A hand-off as the front desk works it: who, what kind, which booking, what to do, and why, without reading the chat. */
+export interface Ticket {
+  /** The member found in the chat, or null when none was. */
+  member_id: string | null
+  category: Category
+  /** What the category doesn't say. */
+  detail: string
+  /** The booking it is about, or null. */
+  booking_id: string | null
+  /** What the person at the front desk should do, in one sentence. */
+  what_to_do: string
+  /** What the member needs, for a person who hasn't read the chat. */
+  reason: string
+}
+
 /** A request the studio refuses: an unknown id, a full class, no credits left. */
 export class StudioError extends Error {}
 
@@ -67,6 +86,8 @@ export class Studio {
   private nextBooking = 1
   /** Chats handed to the front desk, each with the reason. */
   readonly handOffs: string[] = []
+  /** From step 21, each hand-off as a ticket the front desk can act on, in the order they came. */
+  readonly tickets: Ticket[] = []
 
   // Now as YYYY-MM-DDTHH:MM, the computer's time unless given. A date alone means the start of that day, so a test
   // sets the studio's clock and never depends on the computer's.
@@ -163,8 +184,10 @@ export class Studio {
     return this.bookings.filter((b) => b.memberId === memberId)
   }
 
-  handOff(reason: string) {
+  /** Hands a chat to the front desk: its reason, and from step 21 its ticket. */
+  handOff(reason: string, ticket?: Ticket) {
     this.handOffs.push(reason)
+    if (ticket) this.tickets.push(ticket)
   }
 
   /** The studio's records, to save: members, classes, bookings, hand-offs and the next booking id. Not the clock. */
@@ -174,6 +197,7 @@ export class Studio {
       classes: this.classes,
       bookings: this.bookings,
       handOffs: this.handOffs,
+      tickets: this.tickets,
       nextBooking: this.nextBooking,
     })
   }
@@ -190,6 +214,7 @@ export class Studio {
     studio.classes = saved.classes
     studio.bookings = saved.bookings
     studio.handOffs.splice(0, studio.handOffs.length, ...saved.handOffs)
+    studio.tickets.splice(0, studio.tickets.length, ...(saved.tickets ?? []))
     studio.nextBooking = saved.nextBooking
     return studio
   }
@@ -201,5 +226,7 @@ export interface StudioRecords {
   classes: StudioClass[]
   bookings: Booking[]
   handOffs: string[]
+  /** Records saved before step 21 have none. */
+  tickets?: Ticket[]
   nextBooking: number
 }

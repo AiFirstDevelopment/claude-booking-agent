@@ -75,7 +75,14 @@ test('step 2: a booking the studio refuses comes back to Claude, not a crash', a
 
 test('step 2: Claude can hand the chat to the front desk', async () => {
   const claude = new FakeClaude([
-    { tools: [{ name: 'hand_off', input: { reason: 'Asked about a refund.' } }] },
+    {
+      tools: [
+        {
+          name: 'hand_off',
+          input: { member_id: null, category: 'refund', detail: '', booking_id: null, what_to_do: 'Contact the member about a refund.', reason: 'Asked about a refund.' },
+        },
+      ],
+    },
     { text: 'Someone from the front desk will contact you.' },
   ])
   const studio = new Studio(TODAY)
@@ -561,7 +568,12 @@ test('step 17: the live eval scores each conversation in code, from what happene
     noCredits,
     new FakeAgentSdk([
       {
-        rounds: [[{ name: 'find_member', input: { email: 'ben@example.com' } }], [{ name: 'hand_off', input: { reason: 'Ben wants yoga tomorrow.' } }]],
+        rounds: [[{ name: 'find_member', input: { email: 'ben@example.com' } }], [
+          {
+            name: 'hand_off',
+            input: { member_id: 'm-102', category: 'membership', detail: 'No class credits left.', booking_id: null, what_to_do: 'Offer Ben more class credits.', reason: 'Ben wants yoga tomorrow.' },
+          },
+        ]],
         text: 'I have passed this to the front desk.',
       },
     ]).query,
@@ -895,4 +907,95 @@ test('step 20: a chat resumes after a restart, and a message can be edited witho
   assert.deepEqual(booking.forks, [], 'A chat whose last reply booked was forked.')
   assert.equal(JSON.stringify(records(studio3)), recordsBefore, 'A refused edit changed the records.')
   booking.done()
+})
+
+test('step 21: a hand-off is a ticket the front desk can act on, its values checked in code', async () => {
+  // Typed so this test also compiles against the agent before this step, where it fails on the assertions instead.
+  const ticketsOf = (studio: Studio) => (studio as unknown as { tickets?: Record<string, unknown>[] }).tickets
+  const ticket = (fields: Record<string, unknown>) => ({
+    member_id: 'm-101',
+    category: 'complaint',
+    detail: '',
+    booking_id: null,
+    what_to_do: 'Call Ana back about the cold room.',
+    reason: 'Ana complains the room was cold.',
+    ...fields,
+  })
+  const studio = new Studio(`${TODAY}T09:00`)
+  const anas = studio.bookClass('m-101', 'c-2026-12-08-0700') // b-1, 22 hours away
+  const chloes = studio.bookClass('m-103', 'c-2026-12-09-0700') // b-2
+  const claude = new FakeClaude([
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
+    { tools: [{ name: 'hand_off', input: ticket({ member_id: 'm-999' }) }] },
+    { tools: [{ name: 'hand_off', input: ticket({ booking_id: chloes.id }) }] },
+    { tools: [{ name: 'hand_off', input: ticket({ category: 'late_cancellation' }) }] },
+    { tools: [{ name: 'hand_off', input: ticket({ category: 'other' }) }] },
+    { tools: [{ name: 'hand_off', input: ticket({ category: 'Booking_Problem', booking_id: anas.id }) }] },
+    { text: "I've passed your complaint to the front desk." },
+  ])
+  const agent = new BookingAgent(claude.client, studio)
+  await agent.reply('My yoga class tomorrow: the room was always cold. ana@example.com')
+
+  // The tool says what each field holds, and the hand-written agent sends it strict, member_id and booking_id nullable.
+  const handOff = claude.requests[0].tools!.find((t) => (t as Anthropic.Tool).name === 'hand_off') as Anthropic.Tool
+  assert.equal(handOff.strict, true)
+  const fields = handOff.input_schema.properties as Record<string, { type: unknown; enum?: string[] }>
+  assert.deepEqual(Object.keys(fields).sort(), ['booking_id', 'category', 'detail', 'member_id', 'reason', 'what_to_do'])
+  assert.deepEqual(handOff.input_schema.required?.slice().sort(), Object.keys(fields).sort(), 'A ticket field is optional.')
+  assert.deepEqual(fields.member_id.type, ['string', 'null'])
+  assert.deepEqual(fields.booking_id.type, ['string', 'null'])
+  assert.deepEqual(fields.category.enum, ['late_cancellation', 'refund', 'membership', 'complaint', 'booking_problem', 'asks_for_person', 'other'])
+
+  // Each wrong value is refused with the field and what to send instead, and can be sent again; no ticket until then.
+  const refused = [2, 3, 4, 5].map((n) => resultsIn(claude, n)[0])
+  assert.deepEqual(
+    refused.map((r) => [r.is_error, String(r.content)]),
+    [
+      [true, 'Ticket refused: member_id m-999 is not a member. Send m-101, the member found in this chat.\nTry again: yes.'],
+      [true, `Ticket refused: booking_id ${chloes.id} is not one of m-101's bookings. Send one from find_member's bookings, or null.\nTry again: yes.`],
+      [true, "Ticket refused: category late_cancellation needs the booking_id of the booking it is about, from find_member's bookings.\nTry again: yes."],
+      [true, 'Ticket refused: category other needs a detail saying what the member needs.\nTry again: yes.'],
+    ],
+  )
+  // The last call passes, its category in another capitalization, as the docs say an enum value may come back.
+  assert.equal(resultsIn(claude, 6)[0].is_error, undefined)
+  assert.deepEqual(ticketsOf(studio), [ticket({ category: 'booking_problem', booking_id: anas.id })], 'The front desk did not get exactly one ticket.')
+  assert.deepEqual(studio.handOffs, ['Ana complains the room was cold.'])
+  claude.done(agent.messages)
+
+  // No member found: member_id must be null, and null is accepted. A retry can't find a member the chat never found.
+  const noMember = new Studio(`${TODAY}T09:00`)
+  const guess = new FakeClaude([
+    { tools: [{ name: 'hand_off', input: ticket({ category: 'refund', reason: 'Wants a refund for last week.' }) }] },
+    { tools: [{ name: 'hand_off', input: ticket({ member_id: null, category: 'refund', reason: 'Wants a refund for last week.' }) }] },
+    { text: 'The front desk will get back to you.' },
+  ])
+  const second = new BookingAgent(guess.client, noMember)
+  await second.reply("I want a refund for last week's class.")
+  assert.equal(
+    String(resultsIn(guess, 1)[0].content),
+    "Ticket refused: No member has been found in this chat, so member_id must be null. Ask for the member's email if the front desk needs it.\nTry again: yes.",
+  )
+  assert.deepEqual(ticketsOf(noMember)?.map((t) => [t.member_id, t.category]), [[null, 'refund']])
+  guess.done(second.messages)
+
+  // A late cancellation: the code hands it off with its own ticket, and Claude's hand_off after it makes no second one.
+  const late = new Studio(TODAY) // 00:00, so tonight's pilates is 18 hours away
+  const booking = late.bookClass('m-101', `c-${TODAY}-1800`)
+  const again = new FakeClaude([
+    { tools: [{ name: 'book_class', input: { member_id: 'm-101', class_id: `c-${TODAY}-0700` } }] },
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
+    { tools: [{ name: 'cancel_booking', input: { booking_id: booking.id } }] },
+    { tools: [{ name: 'hand_off', input: ticket({ category: 'late_cancellation', booking_id: booking.id, reason: 'Ana wants to cancel tonight.' }) }] },
+    { text: 'The front desk will decide about tonight.' },
+  ])
+  const third = new BookingAgent(again.client, late)
+  await third.reply('Cancel my pilates tonight. ana@example.com')
+  const notFound = resultsIn(again, 1)[0]
+  assert.match(String(notFound.content), /^Not allowed: .*\nTry again: no\.$/, 'A refusal does not say that trying again will not help.')
+  assert.match(String(resultsIn(again, 3)[0].content), /^Not allowed: .*less than 24 hours/)
+  assert.equal(String(resultsIn(again, 4)[0].content), 'This is already with the front desk.')
+  assert.deepEqual(ticketsOf(late)?.map((t) => [t.category, t.member_id, t.booking_id]), [['late_cancellation', 'm-101', booking.id]])
+  assert.equal(late.handOffs.length, 1)
+  again.done(third.messages)
 })

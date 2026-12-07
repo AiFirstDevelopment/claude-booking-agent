@@ -2,7 +2,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { type AgentDefinition, forkSession, type Options, query, type SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { Studio } from './studio.ts'
-import { type Chat, memberFacts, runTool, studioOptions, tools } from './tools.ts'
+import { type Chat, handOff, memberFacts, runTool, studioOptions, tools } from './tools.ts'
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 type Effort = (typeof EFFORTS)[number]
@@ -55,6 +55,16 @@ export const systemPrompt = (studio: Studio) =>
     'When you need several lookups that do not depend on each other, ask for them all at once.',
     `Today is ${studio.today}, and the time now is ${studio.time}.`,
   ].join('\n')
+
+/** The ticket for a chat the code hands to the front desk itself, at a limit or a refusal (step 21). */
+const limitTicket = (chat: Chat, reason: string) => ({
+  member_id: chat.memberId ?? null,
+  category: 'other' as const,
+  detail: reason,
+  booking_id: null,
+  what_to_do: "Read the chat and answer the member's last message: the assistant could not.",
+  reason,
+})
 
 export class BookingAgent {
   /** The whole conversation, sent with every request. Earlier messages are never changed; an unfinished exchange may be dropped. */
@@ -192,7 +202,7 @@ export class BookingAgent {
    */
   private giveUp(start: number, reason: string) {
     this.messages.length = start
-    this.studio.handOff(reason)
+    handOff(this.studio, this.chat, reason, limitTicket(this.chat, reason))
     return HANDED_OFF
   }
 }
@@ -343,7 +353,7 @@ export class SdkBookingAgent {
   }
 
   protected giveUp(reason: string) {
-    this.studio.handOff(reason)
+    handOff(this.studio, this.chat, reason, limitTicket(this.chat, reason))
     return HANDED_OFF
   }
 }

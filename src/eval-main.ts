@@ -77,6 +77,14 @@ const totals = {
   costUsd: Number(sum(results, (r) => r.costUsd).toFixed(4)),
   subagentSpawns: sum(results, spawns),
   secondsPerReply: Number((sum(results, seconds) / Math.max(1, sum(results, replies))).toFixed(1)),
+  ticketCases: results.filter((r) => CASES.find((c) => c.id === r.id)?.ticket).length,
+  ticketsRight: results.filter((r) => CASES.find((c) => c.id === r.id)?.ticket && !r.failures.some((f) => f.startsWith('No ticket'))).length,
+  // hand_off calls the ticket's checks refused, and how many of those chats went on to a hand_off that passed.
+  handOffRefused: sum(results, (r) => r.calls.filter((c) => c.name === 'hand_off' && c.refused).length),
+  handOffRetriedAndPassed: results.filter((r) => {
+    const i = r.calls.findIndex((c) => c.name === 'hand_off' && c.refused)
+    return i >= 0 && r.calls.slice(i + 1).some((c) => c.name === 'hand_off' && !c.refused)
+  }).length,
   subagentModels: [...new Set(results.flatMap((r) => (r.spawns ?? []).map((x) => x.model ?? 'unknown')))],
 }
 const date = new Date().toISOString()
@@ -101,6 +109,10 @@ const markdown = [
     `${totals.handOffs} hand-offs; ${totals.subagentSpawns} subagents started` +
     `${totals.subagentModels.length ? ` (on ${totals.subagentModels.join(', ')})` : ''}; ${totals.secondsPerReply} seconds a reply. ` +
     `Cost $${totals.costUsd.toFixed(2)} (Claude Code's estimate).` +
+    (totals.ticketCases
+      ? ` Tickets right in ${totals.ticketsRight} of ${totals.ticketCases} chats that expect one; ${totals.handOffRefused} hand_off calls ` +
+        `refused, ${totals.handOffRetriedAndPassed} chats where a refused one was followed by one that passed.`
+      : '') +
     (stopped ? ` ${stopped} chats not run: the cap of $${maxUsd} was reached.` : ''),
   '',
   '| Case | Rule | Passed | Tool calls | Refused | Hand-offs | Subagents | Seconds a chat | Cost a chat | Why it failed |',
