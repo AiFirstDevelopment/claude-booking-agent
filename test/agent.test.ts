@@ -1045,8 +1045,8 @@ test('step 22: the system prompt holds the hand-off rules and worked examples, a
   await agent.reply("I'm Sam Lee")
   const [two, one, both, neither, booked, byEmail] = sdk.calls[0].results
   assert.equal(two.isError, false)
-  assert.equal(two.text, "Two members are named Sam Lee. Ask for the member's email.")
-  assert.equal(one.text, "One member is named Ana Ruiz. Ask for their email to confirm it's them.")
+  assert.equal(two.text, "A name doesn't say who a member is. Ask for the member's email.")
+  assert.equal(one.text, two.text, 'A lookup by name said something different for one member than for two.')
   for (const r of [two, one]) assert.ok(!/m-\d|@/.test(r.text), 'A lookup by name gave away a member id or an email.')
   assert.deepEqual([both.isError, neither.isError], [true, true], 'find_member took both an email and a name, or neither.')
   assert.match(both.text, /^Wrong input: send find_member exactly one of email or name\.\nTry again: yes\.$/)

@@ -347,8 +347,7 @@ prompting guide shows: the member's message, what the agent knows, the reasoning
 in the examples; the prompt doesn't ask Claude to write its own out in the reply.
 
 `find_member` takes a `name` as well as an `email` (exactly one, checked in code; both optional in the schema, so the
-calls with an email alone stay valid). Given a name it says only how many members have it ("Two members are named
-Sam Lee. Ask for the member's email."; any count but one or two gets other words since the fixes after step 22), never an id, an email or a booking, and it never sets the chat's member: on the
+calls with an email alone stay valid). Given a name it says one thing whether none, one or many members have it ("A name doesn't say who a member is. Ask for the member's email."), no count, no name, no confirmation, never an id, an email or a booking, and it never sets the chat's member: on the
 website anyone can type any name. The seed has two members named Sam Lee (`m-104`, `m-105`) so the case can happen.
 
 `npm run eval -- --prompt plain|rules|guided` runs the same cases on the same code with step 1's prompt, the rules

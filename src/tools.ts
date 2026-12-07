@@ -38,8 +38,7 @@ export const tools: Anthropic.Tool[] = [
       'Looks up one member by their email address and returns their member id, name, class credits and current ' +
       'bookings, each with its booking id. Use it before booking or cancelling, and whenever a member asks what ' +
       'they have booked or how many credits they have. Send exactly one of email or name. Given a name, it says ' +
-      'only how many members have that name, never who they are: a name does not identify a member, so ask for ' +
-      'their email.',
+      'only that a name does not identify a member, whoever has it, so ask for their email.',
     strict: true,
     input_schema: {
       type: 'object',
@@ -367,17 +366,13 @@ export function handOff(studio: Studio, chat: Chat, reason: string, ticket: Tick
 }
 
 /**
- * What a lookup by name says. Never an id or an email. Step 22's test fixes the words for one member and for two, so
- * those still give the count; every other count, none included, gets the same words, so a name nobody has looks like
- * a name many have, and the lookup doesn't say who isn't a member (the fixes after step 22).
+ * What a lookup by name says: the same words for none, one or many members, so it never confirms who is a member, and
+ * never gives a count, an id, an email or the name back (the fixes after step 22).
  */
 export const NAME_NOT_ENOUGH = "A name doesn't say who a member is. Ask for the member's email."
 
-function namedCount(studio: Studio, name: string) {
-  const count = studio.membersNamed(name)
-  if (count !== 1 && count !== 2) return NAME_NOT_ENOUGH
-  if (count === 1) return `One member is named ${name}. Ask for their email to confirm it's them.`
-  return `Two members are named ${name}. Ask for the member's email.`
+function namedCount(_studio: Studio, _name: string) {
+  return NAME_NOT_ENOUGH
 }
 
 /** Each tool's inputs for the Claude Agent SDK, which takes them as Zod fields: the same fields as the schemas above. */
