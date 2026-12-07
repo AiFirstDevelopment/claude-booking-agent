@@ -32,6 +32,8 @@ export interface Booking {
   id: string
   memberId: string
   classId: string
+  /** Step 37: ticked by the instructor after class when the member came; a booking alone says who booked, not who came. */
+  attended?: boolean
 }
 
 /** What a chat handed to the front desk is about (step 21). */

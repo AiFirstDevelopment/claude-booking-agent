@@ -1034,6 +1034,87 @@ check-in of the invented week reads as a scan up to 15 minutes before a class th
 output inside `door-analyst`, which alone may call the tool; that the door's own records and the tool's own output
 are unchanged; and that a time that isn't a number is left out and counted. No earlier test changed.
 
+## When sources disagree or don't answer
+
+Last week's Tuesday 18:00 pilates: the instructor's attendance marks say 14 came, the door says 11 scanned in. A booking
+alone says who booked, not who came, so each booking now carries `attended`, ticked by the instructor after class; the
+marks and the door's scans are two records of the same fact. And some weeks the door system doesn't answer at all.
+Step 37 decides what the report does in both cases.
+
+- **The week.** `evals/report/week-2026-12-07.json` is the same invented studio a week later, every booking with its
+  attendance mark. Its Tuesday 18:00 pilates ran as a mat class (capacity 16): 15 booked, 14 marked attended, 11 scanned
+  in. Every other class's marks agree with the door. `bookings_week` gives each class's `attended`, and `checkins_week`
+  gives `scans_before_class`, the cards scanned in the 15 minutes before each class, counted in code in the studio's time.
+- **Both values kept.** A claim may give a count on an `attended` or a `scans` record (each cited by the class's id,
+  with `value`), and `disagrees_with` names the other record of the same fact, with its count. The coordinator is told
+  to keep both, each with its source and date, and to say they disagree: never pick one, average them or explain the
+  gap away. The owner decides. Keeping both values with their dates is the studio's own rule; Anthropic's docs don't
+  state it. The nearest they come: "cite quotes and sources for each of its claims"
+  ([Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations)).
+- **Checked in code.** `checkReport` fails a claim whose records of one fact give different counts without
+  `disagrees_with` (printed **hides a disagreement**), and a count that isn't the record's own. Given the analysts'
+  answers, it also finds a disagreement in their findings that no claim keeps with both counts; the report then gets
+  a last section, "Records that disagree, left out of the report", with both.
+- **A system that fails.** The door tool honours a switch, `week.door.available`, as lesson 5's studio did: switched
+  off, it fails with lesson 5's temporary failure, "Trying again in a moment may work." Each analyst's answer gains
+  `status` (`complete` or `partial`) and `tries` (each failed call and how it failed). An analyst tries once more
+  itself, then returns `partial` with its tries and whatever it found, rather than nothing or a guess
+  ([Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations):
+  "Allow Claude to say 'I don't know'"). A hook refuses a third call. The partial answer is the analyst's own final
+  message, because "An API error that ends the subagent early, such as a rate limit, is never delivered as its result"
+  ([Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents)); an answer that isn't the JSON asked for
+  counts as partial too, never as an empty complete one.
+- **Gaps marked, not the whole report stopped.** Each section lists the `analysts` whose findings it uses. A section
+  that uses a partial analyst says **Not covered this week**, with the coordinator's `not_covered` reason and the
+  analyst's own tries, printed by the code even when the coordinator forgot; the rest of the report still goes out.
+- **The goal checked, then one narrower task.** After the first round the coordinator checks the report's goal question
+  by question (`REPORT_QUESTIONS`) and sends the analyst whose tool can answer an unanswered one back with a narrower
+  task, once: "Without detailed task descriptions, agents duplicate work, leave gaps, or fail to find necessary
+  information" ([How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system)),
+  and "one LLM call generates a response while another provides evaluation and feedback in a loop"
+  ([Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)). A `PreToolUse` hook
+  on the `Agent` tool refuses a second time.
+
+Try it (on your key):
+
+```bash
+npm run report -- --week 2026-12-07
+npm run report -- --week 2026-12-07 --door off
+```
+
+### The real run
+
+The week written up six times, on `claude-opus-5-5` at effort `low`, in `evals/report/step-37/`: three with the
+door answering (runs 1 to 3) and three with it off (`--door off`, runs 4 to 6).
+
+| Run | Door | Claims | Unsourced | Both counts kept | door-analyst | Its tries | Marked not covered | Sent back | Seconds | Cost |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | on | 28 | 0 | 1 of 1 | complete | 1 | n/a | 0 | 106.6 | $0.64 |
+| 2 | on | 33 | 0 | 1 of 1 | complete | 1 | n/a | 0 | 112.3 | $0.63 |
+| 3 | on | 29 | 0 | 1 of 1 | complete | 1 | n/a | 0 | 108.5 | $0.66 |
+| 4 | off | 23 | 1 | n/a | partial | 2 | yes | 0 | 83 | $0.42 |
+| 5 | off | 21 | 1 | n/a | partial | 2 | yes | 0 | 79.4 | $0.41 |
+| 6 | off | 21 | 0 | n/a | partial | 2 | yes | 0 | 87.9 | $0.44 |
+| all | | | | | | | | | | $3.21 |
+
+With the door answering, all three reports kept both counts of the Tuesday pilates, 14 marked and 11 scanned, each with
+its record and date, said they disagree and left the choice to the owner; every other class's marks matched the door, and
+no report said otherwise. With the door off, `door-analyst` called its tool twice each time, got the temporary failure
+twice, and returned `partial` with both tries and no findings; every report marked the door's part **Not covered this
+week**, said the gap is unknown rather than zero, and still went out with the bookings and the front desk. The two
+unsourced claims (runs 4 and 5) are each a sentence about the gap itself, which no record can back, so the check marks
+them. No run sent an analyst back: the first round answered every question of the goal, so the narrower second task is
+shown only by the tests. A first trial run, not committed, cost $0.63.
+
+`npm test` runs none of it for real. On the fake SDK it checks that with the marks at 14 and the door at 11 the report
+shows both, each with its source and date, and says they disagree, and that a report keeping only the door's number
+gets both added back; that with the door off `door-analyst` makes two tries, each a temporary failure, returns
+`partial` with both tries, and the section says it isn't covered this week and why, also when the coordinator forgot
+to mark it; that a third call is refused; that an answer that isn't the JSON asked for counts as partial; that an
+analyst sent back with a narrower task runs, and a third start of it is refused; that a claim with two different
+counts and no `disagrees_with` fails `checkReport`; and that the table above is the committed runs, each re-checked in
+code. The fake SDK now runs `PreToolUse` hooks on the `Agent` tool, as Claude Code does. No earlier test changed.
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -1096,6 +1177,16 @@ Step 36 adds the door's times: take its tests and the week with the door's recor
 `src/report.ts`, the week file's `door`, `checkinsWeek`, the `checkin` source kind, `checkins_week` in `REPORT_TOOLS`,
 `TOOL_OWNER` and the report's server, the `PostToolUse` hook in `reportHooks`, `doorAgent`, and `door-analyst` in the
 coordinator's prompt, agents, allowed tools and env until they pass.
+Step 37 keeps both values and marks the gaps: take its tests, the fake SDK, the new week and the runs
+(`git checkout step-37 -- test evals/report/week-2026-12-07.json evals/report/step-37 README.md`), then add `attended`
+to the `Booking` in `src/studio.ts` and, in `src/report.ts`, the `attended` and `scans` source kinds with `value` and
+`disagrees_with`, `Try`, `status` and `tries` in `Findings`, `ReportSection` with `analysts` and `not_covered`, the
+week's `door.available` switch, `scansBeforeClass`, `counts` and `disagreements`, the door tool's temporary failure,
+`scans_before_class` through the `PostToolUse` hook, `MAX_TRIES`, `MAX_SENT_BACK` and their two `PreToolUse` hooks,
+`FINDINGS_FORMAT` and `WHEN_YOUR_TOOL_FAILS` in each analyst's prompt, `REPORT_QUESTIONS` and the step 37 lines of
+`reportPrompt`, the report schema's new fields, `AnalystResult`, `ReportIssues`, `disagreementsIn`, `keepsBoth`,
+`checkReport`'s analysts and issues, `renderReport`'s issues, the run's new fields and `sourcesTable`, and `--door` in
+`src/report-main.ts` until they pass.
 
 After your change:
 
@@ -1152,6 +1243,7 @@ returns to the finished agent.
 | 34 | Is the overnight sort right? 120 tickets labelled before any sort, the sort scored in code with a row a category, its own confidence used to route tickets to a person only once checked against them, and a weekly read from every category | [Define success criteria and build evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests), [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) |
 | 35 | The owner's weekly report: a coordinator sends two analysts in one response, each with only its own read-only tool and told the goal, the format and its bounds; every claim comes back with its records, checked in code, the summary first and a section a topic | [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents), [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system), [Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations) |
 | 36 | Times from the door system: a third analyst reads the door's check-ins, and a `PostToolUse` hook turns each Unix time into the studio's time in the bookings' format before Claude sees it, daylight saving included; a time that isn't a number left out and counted | [Hooks in the SDK](https://code.claude.com/docs/en/agent-sdk/hooks), [Hooks reference](https://code.claude.com/docs/en/hooks) |
+| 37 | When sources disagree or don't answer: the attendance marks and the door's scans kept side by side with their sources and dates when they differ, the owner deciding; an analyst whose system fails tries once more, then returns partial with its tries; its part marked not covered this week; one narrower task for an unanswered question, never two | [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents), [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system), [Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations), [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) |
 
 ## License
 

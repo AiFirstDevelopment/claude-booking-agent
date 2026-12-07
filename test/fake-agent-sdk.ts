@@ -58,6 +58,8 @@ export interface FakeCall {
   }[]
   /** The subagents started, in order: type, task, the id Claude Code gave each, and what came back. */
   spawns: { agent: string; task: string; agentId: string; result: string }[]
+  /** From step 37: the subagents a PreToolUse hook on the Agent tool refused, so they never started. */
+  refusedSpawns: { agent: string; task: string; reason: string }[]
   /** The session the result named. */
   session?: string
 }
@@ -158,7 +160,7 @@ export class FakeAgentSdk {
   private async *run({ prompt, options = {} }: { prompt: string; options?: Record<string, any> }) {
     const reply = this.queue.shift()
     assert.ok(reply, 'The agent sent a query the test did not script.')
-    const call: FakeCall = { prompt, options, tools: [], results: [], spawns: [] }
+    const call: FakeCall = { prompt, options, tools: [], results: [], spawns: [], refusedSpawns: [] }
     this.calls.push(call)
     if (options.resume) assert.ok(this.sessions.has(options.resume), `The agent resumed ${options.resume}, which is no session.`)
     const session = options.resume ?? `session-${++sessions}`
@@ -228,6 +230,15 @@ export class FakeAgentSdk {
         assert.ok(options.allowedTools?.includes('Agent'), 'Agent is not in allowedTools, so a subagent would not start without asking.')
         const definition = options.agents?.[item.agent]
         assert.ok(definition, `There is no subagent called ${item.agent} in options.agents.`)
+        // From step 37: Claude Code runs PreToolUse hooks on the Agent tool too, before the subagent starts; a deny means
+        // it never starts, and Claude gets the reason as the Agent call's error.
+        const before = await runHooks(options, 'PreToolUse', { tool_name: 'Agent', tool_input: uses[i].input })
+        const deny = before.find((o) => o.permissionDecision === 'deny')
+        if (deny) {
+          call.refusedSpawns.push({ agent: item.agent, task: item.task, reason: deny.permissionDecisionReason })
+          content.push({ type: 'tool_result', tool_use_id: uses[i].id, content: `PreToolUse:Agent hook error: ${deny.permissionDecisionReason}`, is_error: true })
+          continue
+        }
         const agent = { type: item.agent, id: `agent-${++ids}` }
         for (const inner of item.rounds ?? []) {
           for (const tool of inner) {

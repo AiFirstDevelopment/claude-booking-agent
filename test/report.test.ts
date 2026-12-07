@@ -8,9 +8,12 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
   checkReport,
+  type Claim,
   doorAgent,
   FINDINGS_FORMAT,
   MAX_REPORT_USD,
+  MAX_SENT_BACK,
+  renderReport,
   type Report,
   ReportAgent,
   type ReportRun,
@@ -18,9 +21,14 @@ import {
   reportAgents,
   reportHooks,
   reportPrompt,
+  REPORT_QUESTIONS,
+  type ReportSection,
   ReportWeek,
   runsTable,
+  type Source,
+  sourcesTable,
   type WeekFile,
+  WHEN_YOUR_TOOL_FAILS,
 } from '../src/report.ts'
 import { type DoorCheckIn, doorForClaude, STUDIO_TZ } from '../src/door.ts'
 import { FakeAgentSdk, type FakeReply, type FakeSpawn } from './fake-agent-sdk.ts'
@@ -324,4 +332,196 @@ test("step 36: a record whose time isn't a number is left out of what Claude see
   assert.equal(committed.seen.skipped, 1)
   assert.deepEqual(committed.seen.skipped_ids, ['d-112'])
   assert.equal(week().sources().has('checkin:d-112'), false)
+})
+
+// Step 37: when sources disagree or don't answer. The week of 2026-12-07 is the same invented studio a week later, its
+// bookings with the instructor's attendance marks (attended); its Tuesday 18:00 pilates, a mat class that week, has 14
+// marked attended and 11 scanned in at the door. The door can be switched off, as lesson 5's studio could.
+const WEEK_37_FILE = join(ROOT, 'evals', 'report', 'week-2026-12-07.json')
+const week37 = (door: 'on' | 'off' = 'on') => {
+  const w = ReportWeek.read(WEEK_37_FILE)
+  w.door.available = door === 'on'
+  return w
+}
+const WEEK_37 = { week: '2026-12-07' }
+const PILATES = 'c-2026-12-08-1800'
+const ATTENDED_14: Source = { kind: 'attended', id: PILATES, date: '2026-12-08', value: 14 }
+const SCANS_11: Source = { kind: 'scans', id: PILATES, date: '2026-12-08', value: 11 }
+
+const answer37 = (findings: object[], extra: object = {}) => JSON.stringify({ status: 'complete', tries: [], findings, ...extra })
+const bookings37 = (over: Partial<FakeSpawn> = {}): FakeSpawn => ({
+  agent: 'bookings-analyst',
+  task: 'Find what the owner should know about the bookings, week of 2026-12-07.',
+  rounds: [[{ name: 'bookings_week', input: WEEK_37 }]],
+  text: answer37([{ claim: 'Tuesday 18:00 pilates: the instructor marked 14 of 15 as came.', sources: [ATTENDED_14] }]),
+  ...over,
+})
+const desk37 = (over: Partial<FakeSpawn> = {}): FakeSpawn => ({
+  agent: 'desk-analyst',
+  task: 'Find what the owner should know about the front desk, week of 2026-12-07.',
+  rounds: [[{ name: 'tickets_week', input: WEEK_37 }]],
+  text: answer37([{ claim: 'A ticket came in on Monday.', sources: [{ kind: 'ticket', id: 't-2026-12-07-01', date: '2026-12-07' }] }]),
+  ...over,
+})
+const door37 = (over: Partial<FakeSpawn> = {}): FakeSpawn => ({
+  agent: 'door-analyst',
+  task: 'Find who actually came in, week of 2026-12-07.',
+  rounds: [[{ name: 'checkins_week', input: WEEK_37 }]],
+  text: answer37([{ claim: 'Tuesday 18:00 pilates: 11 cards scanned at the door before it.', sources: [SCANS_11] }]),
+  ...over,
+})
+
+/** The report of the week of 2026-12-07 as the coordinator returns it, with its attendance claim given. */
+const report37 = (attendance: Claim, section: Partial<ReportSection> = {}): Report => ({
+  summary: [{ claim: 'A ticket came in on Monday.', sources: [{ kind: 'ticket', id: 't-2026-12-07-01', date: '2026-12-07' }] }],
+  sections: [{ title: 'Who came in', analysts: ['bookings-analyst', 'door-analyst'], claims: [attendance], ...section }],
+})
+
+async function write37(rounds: NonNullable<FakeReply['rounds']>, report: Report, door: 'on' | 'off' = 'on') {
+  const sdk = new FakeAgentSdk([{ rounds, text: JSON.stringify(report) }])
+  const run = await new ReportAgent(week37(door), sdk.query as never).write()
+  sdk.done()
+  return { sdk, run }
+}
+
+test('step 37: 14 marked attended against 11 scanned in: the report keeps both, each with its source and date, and says they disagree', async () => {
+  // The week's own records: the marks say 14, the door's scans 11, and that is the week's one disagreement.
+  assert.deepEqual(week37().disagreements(), [{ id: PILATES, date: '2026-12-08', attended: 14, scans: 11 }])
+  const both: Claim = { claim: 'Tuesday 18:00 pilates: the marks say 14 came, the door 11. The owner decides which is right.', sources: [ATTENDED_14], disagrees_with: SCANS_11 }
+  const { sdk, run } = await write37([[bookings37(), desk37(), door37()]], report37(both))
+  // What each analyst's tool gave: the class's marks, and the door's scans before it, both counted in code.
+  const results = sdk.calls[0].results
+  const cls = JSON.parse(results.find((r) => r.name === 'bookings_week')!.text).classes.find((c: { id: string }) => c.id === PILATES)
+  assert.equal(cls.attended, 14)
+  const seen = JSON.parse(results.find((r) => r.name === 'checkins_week')!.text)
+  assert.equal(seen.scans_before_class.find((c: { class_id: string }) => c.class_id === PILATES).scanned, 11)
+  // The report: both counts, each with its record and date, and "they disagree".
+  const line = run.markdown.split('\n').find((l) => l.startsWith('- Tuesday 18:00 pilates'))!
+  assert.match(line, /\(sources: attended c-2026-12-08-1800, 2026-12-08, 14\)/)
+  assert.match(line, /\*\*They disagree:\*\* scans c-2026-12-08-1800, 2026-12-08, 11\.$/)
+  assert.equal(run.check!.unsourced, 0)
+  assert.deepEqual(run.issues!.dropped, [])
+  assert.deepEqual(run.disagreements, [{ id: PILATES, date: '2026-12-08', attended: 14, scans: 11, keptBoth: true }])
+
+  // A report that picks the door's number: the check finds the bookings' side dropped, and both are added back.
+  const picked: Claim = { claim: 'Tuesday 18:00 pilates: 11 came.', sources: [SCANS_11] }
+  const { run: one } = await write37([[bookings37(), desk37(), door37()]], report37(picked))
+  assert.deepEqual(
+    one.issues!.dropped.map((d) => [d.id, d.values.map((v) => [v.kind, v.value, v.agent])]),
+    [[PILATES, [['attended', 14, 'bookings-analyst'], ['scans', 11, 'door-analyst']]]],
+  )
+  assert.equal(one.disagreements![0].keptBoth, false)
+  const added = one.markdown.split('\n').slice(one.markdown.split('\n').indexOf('## Records that disagree, left out of the report'))
+  assert.match(added.join('\n'), /c-2026-12-08-1800: attended 14 \(bookings-analyst, 2026-12-08\); scans 11 \(door-analyst, 2026-12-08\)\. \*\*They disagree\.\*\*/)
+})
+
+test("step 37: with the door off, door-analyst tries twice, returns partial with its tries, and the report says attendance isn't covered and why", async () => {
+  const tries = [
+    { tool: 'checkins_week', failed: 'Temporary failure: The door system did not answer. Trying again in a moment may work.' },
+    { tool: 'checkins_week', failed: 'Temporary failure: The door system did not answer. Trying again in a moment may work.' },
+  ]
+  const partialDoor = door37({
+    rounds: [[{ name: 'checkins_week', input: WEEK_37 }], [{ name: 'checkins_week', input: WEEK_37 }]],
+    text: JSON.stringify({ status: 'partial', tries, findings: [] }),
+  })
+  const marks: Claim = { claim: 'Tuesday 18:00 pilates: the instructor marked 14 of 15 as came.', sources: [ATTENDED_14] }
+  const reason = "Not covered this week: the door system didn't answer this week (tried twice), so who scanned in isn't known."
+  const { sdk, run } = await write37([[bookings37(), desk37(), partialDoor]], report37(marks, { not_covered: reason }), 'off')
+  // Two tries, each a temporary failure that says trying again may work.
+  const calls = sdk.calls[0].results.filter((r) => r.name === 'checkins_week')
+  assert.equal(calls.length, 2)
+  for (const c of calls) {
+    assert.equal(c.isError, true)
+    assert.equal(c.text, 'Temporary failure: The door system did not answer. Trying again in a moment may work.\nTry again: yes.')
+  }
+  assert.deepEqual(run.toolCalls!.filter((c) => c.agent === 'door-analyst'), [
+    { agent: 'door-analyst', tool: REPORT_TOOLS.door, failed: true },
+    { agent: 'door-analyst', tool: REPORT_TOOLS.door, failed: true },
+  ])
+  const door = run.analysts!.find((a) => a.agent === 'door-analyst')!
+  assert.deepEqual([door.status, door.tries.length, door.findings], ['partial', 2, []])
+  // The section says it isn't covered this week, with the coordinator's reason and the analyst's own tries.
+  const lines = run.markdown.split('\n')
+  const mark = lines[lines.indexOf('## Who came in') + 2]
+  assert.match(mark, /^\*\*Not covered this week:\*\* the door system didn't answer this week/)
+  assert.match(mark, /door-analyst returned partial: tried 2 times, Temporary failure: The door system did not answer/)
+  assert.deepEqual(run.issues!.uncovered, [])
+
+  // The coordinator forgot to mark it: the section still says so, from the analyst's status, and the check flags it.
+  const { run: forgot } = await write37([[bookings37(), desk37(), partialDoor]], report37(marks), 'off')
+  const forgotLines = forgot.markdown.split('\n')
+  assert.match(forgotLines[forgotLines.indexOf('## Who came in') + 2], /^\*\*Not covered this week:\*\* door-analyst returned partial: tried 2 times/)
+  assert.deepEqual(forgot.issues!.uncovered.map((u) => u.agent), ['door-analyst'])
+  // With the door down, nothing of it can be cited.
+  assert.equal(week37('off').sources().has(`scans:${PILATES}`), false)
+})
+
+test('step 37: an analyst gets two tries at its tool; a third call is refused', async () => {
+  const three = door37({
+    rounds: [[{ name: 'checkins_week', input: WEEK_37 }], [{ name: 'checkins_week', input: WEEK_37 }], [{ name: 'checkins_week', input: WEEK_37 }]],
+    text: JSON.stringify({ status: 'partial', tries: [], findings: [] }),
+  })
+  const { sdk } = await write37([[bookings37(), desk37(), three]], report37({ claim: 'x', sources: [ATTENDED_14] }), 'off')
+  const calls = sdk.calls[0].results.filter((r) => r.name === 'checkins_week')
+  assert.deepEqual(calls.map((c) => Boolean(c.denied)), [false, false, true])
+  assert.match(calls[2].text, /Not allowed: you have called mcp__report__checkins_week 2 times\. Reply now with status partial/)
+  assert.ok(new ReportAgent(week37()).options().agents!['door-analyst'].prompt.includes(WHEN_YOUR_TOOL_FAILS))
+})
+
+test("step 37: an answer that isn't the JSON asked for is partial, never an empty complete one", async () => {
+  const { run } = await write37([[bookings37(), desk37(), door37({ text: 'I could not finish.' })]], report37({ claim: 'x', sources: [ATTENDED_14] }))
+  const door = run.analysts!.find((a) => a.agent === 'door-analyst')!
+  assert.equal(door.status, 'partial')
+  assert.match(door.tries[0].failed, /no findings came back: I could not finish\./)
+})
+
+test('step 37: a goal question no finding answers is sent back once, narrower, to the analyst whose tool answers it; never twice', async () => {
+  const narrower = 'Only this: which tickets of the week of 2026-12-07 have been open more than two days? Return them as findings.'
+  const again = desk37({ task: narrower, text: answer37([{ claim: 'Six tickets have been open more than two days.', sources: [{ kind: 'ticket', id: 't-2026-12-09-01', date: '2026-12-09' }] }]) })
+  const third = desk37({ task: 'Once more: the open tickets.' })
+  const { sdk, run } = await write37([[bookings37(), desk37(), door37()], [again], [third]], report37({ claim: 'x', sources: [ATTENDED_14], disagrees_with: SCANS_11 }))
+  // Two spawns of desk-analyst ran; the third was refused before it started.
+  assert.equal(sdk.calls[0].spawns.filter((s) => s.agent === 'desk-analyst').length, 2)
+  assert.deepEqual(sdk.calls[0].refusedSpawns.map((s) => s.agent), ['desk-analyst'])
+  assert.match(sdk.calls[0].refusedSpawns[0].reason, /desk-analyst was already sent back once/)
+  assert.deepEqual(run.sentBack!.map((s) => [s.agent, s.task]), [['desk-analyst', narrower]])
+  assert.deepEqual(run.refused, ['desk-analyst'])
+  assert.deepEqual(run.analysts!.map((a) => a.agent), ['bookings-analyst', 'desk-analyst', 'door-analyst', 'desk-analyst'])
+  // The coordinator is told the goal question by question, and to send back once with a narrower task.
+  const prompt = reportPrompt(week37())
+  for (const q of REPORT_QUESTIONS) assert.ok(prompt.includes(q), `The coordinator isn't asked: ${q}`)
+  assert.match(prompt, /send the analyst whose tool can answer it back once, with a narrower task/)
+  assert.equal(MAX_SENT_BACK, 1)
+})
+
+test('step 37: a claim citing two records with different counts and no disagrees_with fails checkReport', () => {
+  const w = week37()
+  const hides: Claim = { claim: 'Tuesday pilates: 14 came.', sources: [ATTENDED_14, SCANS_11] }
+  const says: Claim = { claim: 'Tuesday pilates: 14 marked, 11 scanned.', sources: [ATTENDED_14, SCANS_11], disagrees_with: SCANS_11 }
+  const wrong: Claim = { claim: 'Tuesday pilates: 12 marked.', sources: [{ ...ATTENDED_14, value: 12 }] }
+  const report: Report = { summary: [hides, says, wrong], sections: [] }
+  const { check, marks } = checkReport(w, report)
+  assert.deepEqual([check.claims, check.sourced, check.unsourced], [3, 1, 2])
+  assert.match(check.failures[0].problems[0], /attended c-2026-12-08-1800 gives 14, scans c-2026-12-08-1800 gives 11: the claim doesn't say they disagree/)
+  assert.deepEqual(check.failures[1].problems, ['attended c-2026-12-08-1800 gives 14, not 12'])
+  const md = renderReport(w, report, marks)
+  assert.match(md, /- Tuesday pilates: 14 came\. \(\*\*hides a disagreement\*\*/)
+})
+
+test("step 37: the README's table is the committed runs of both cases, each re-checked in code", () => {
+  const dir = join(ROOT, 'evals', 'report', 'step-37')
+  const runs: ReportRun[] = readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .sort()
+    .map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')))
+  assert.equal(runs.length, 6)
+  assert.deepEqual(runs.map((r) => r.door), ['on', 'on', 'on', 'off', 'off', 'off'])
+  for (const run of runs) {
+    assert.ok(run.report, 'A committed run has no report.')
+    const { check, issues } = checkReport(week37(run.door), run.report, run.analysts)
+    assert.deepEqual(check, run.check, "A committed run's check is not what the code finds now.")
+    assert.deepEqual(issues, run.issues, "A committed run's issues are not what the code finds now.")
+  }
+  const table = sourcesTable(runs)
+  assert.ok(readFileSync(join(ROOT, 'README.md'), 'utf8').includes(table), `the README should hold the runs' table:\n${table}`)
 })
