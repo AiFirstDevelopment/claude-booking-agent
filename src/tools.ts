@@ -214,8 +214,8 @@ function matchedMember(chat: Chat) {
 }
 
 /**
- * Step 9's rule: a booking of the chat's member whose class is less than 24 hours away is a person's decision. It is
- * handed to the front desk, and the reason it can't be cancelled here is returned; nothing when it can be.
+ * Step 9's rule: a booking of the chat's member whose class is less than LATE_CANCELLATION_HOURS away is a person's
+ * decision. It is handed to the front desk, and the reason it can't be cancelled here is returned; nothing when it can be.
  */
 export function lateCancellation(studio: Studio, chat: Chat, bookingId: string): string | undefined {
   const booking = chat.memberId ? studio.bookingsFor(chat.memberId).find((b) => b.id === bookingId) : undefined

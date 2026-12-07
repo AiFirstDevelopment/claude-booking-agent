@@ -464,6 +464,29 @@ in every session, a skill's instructions load only when it runs.
 See Anthropic's docs on [skills](https://code.claude.com/docs/en/skills) and
 [subagents](https://code.claude.com/docs/en/sub-agents).
 
+## Plan first, for a change across files
+
+A full class ends a member's request with "the class is full". A waitlist changes the studio's records, adds a sixth
+tool, touches the SDK server, the hooks' trim, the system prompt, the eval and this README, and has choices with no
+single right answer. Step 26 plans it before any code: in Claude Code, press `Shift+Tab` until the mode reads plan
+mode (or start one prompt with `/plan`), and ask "plan a waitlist for full classes". In plan mode Claude reads files,
+runs shell commands to explore and writes a plan, but doesn't edit the source; it may hand the reading to the Explore
+or Plan subagent, whose reading stays in its own context, so only what it found comes back. When it presents the plan,
+approving it leaves plan mode and Claude starts building, so to keep the plan without building it yet, choose to keep
+planning (or press Esc), ask for any changes, then press `Shift+Tab` with no approval prompt open to leave plan mode
+and have Claude save it. The plan kept is `docs/waitlist.md`: the files it touches and
+why, five open choices (a place freed by a late cancellation, whether joining costs a credit, how long a member has to
+accept, telling the member, leaving the list) and the order of work. Step 27 builds it and answers the choices.
+
+A one-file change needs no plan: in the same session, out of plan mode, the comment above `lateCancellation` in
+`src/tools.ts` now names `LATE_CANCELLATION_HOURS` instead of writing the number, done directly.
+
+A plan written from what such code "usually" looks like names files that aren't there, so `npm test` checks that every
+`src/` and `test/` path in `docs/waitlist.md` exists, that it lists at least three open choices, and that the comment
+names the constant. No earlier test changed. See Anthropic's docs on
+[permission modes](https://code.claude.com/docs/en/permission-modes) and
+[subagents: Explore](https://code.claude.com/docs/en/sub-agents).
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -483,6 +506,9 @@ Step 24 adds dev dependencies (`picomatch` and `yaml`, for its test), so take th
 Step 25 changes no code: take its tests (`git checkout step-25 -- test src package.json package-lock.json`), write the
 two skills in `.claude/skills/`, and compare with `git add .claude && git diff --cached step-25 -- .claude`, which
 prints nothing when your skills match the step's.
+Step 26 changes one comment: take its tests (`git checkout step-26 -- test package.json`), plan the waitlist in plan
+mode, save the plan as `docs/waitlist.md` with its choices numbered under `## Open choices` and its steps under
+`## Order of work`, and fix the comment above `lateCancellation`; `npm test` checks both.
 
 After your change:
 
@@ -528,6 +554,7 @@ returns to the finished agent.
 | 23 | Instructions the whole team gets: a project `CLAUDE.md` with the commands and the rules a change must keep, the testing notes imported with `@docs/testing.md`, `CLAUDE.local.md` kept out of git, and a test that the members' agent still reads none of it | [Memory](https://code.claude.com/docs/en/memory) |
 | 24 | Rules that load with their files: the test and tool conventions moved out of `CLAUDE.md` into `.claude/rules/tests.md` and `.claude/rules/tools.md`, each with `paths` globs, and a test that every glob matches a file and every frontmatter parses | [Memory: path-specific rules](https://code.claude.com/docs/en/memory) |
 | 25 | Skills for the developers: `/add-studio-tool`, the four places a new tool goes and its rules, started only by a person; `/where-is-the-rule`, which finds where a rule is enforced in a forked Explore subagent and returns only a table; and a test that both parse with the fields they need and every file they name exists | [Skills](https://code.claude.com/docs/en/skills), [Subagents](https://code.claude.com/docs/en/sub-agents) |
+| 26 | Plan first, for a change across files: the waitlist planned in plan mode and committed as `docs/waitlist.md`, with the files it touches, its open choices and the order of work; a one-line fix done directly; and a test that every file the plan names exists | [Permission modes](https://code.claude.com/docs/en/permission-modes), [Subagents](https://code.claude.com/docs/en/sub-agents) |
 
 ## License
 

@@ -366,3 +366,61 @@ test('step 25: the checks catch a broken skill', () => {
   assert.ok(!isToolEntry('read') && !isToolEntry('Bahs(npm test)') && !isToolEntry('Bash(npm test') && isToolEntry('Bash'))
   assert.deepEqual(namedFiles('See `src/tools.ts`, `run`, `Bash(npm test)` and `test/fake-claude.ts`.'), ['src/tools.ts', 'test/fake-claude.ts'])
 })
+
+// Step 26: a plan written in plan mode, committed as docs/waitlist.md before any of it is built. A plan written from
+// what such code "usually" looks like names files that aren't there; these tests hold it to the repository.
+const WAITLIST_PLAN = join(ROOT, 'docs', 'waitlist.md')
+
+/** Every src/ or test/ path a document names, in a code span or in prose. */
+function sourcePaths(text: string): string[] {
+  // A plan written in plan mode may write ./src/x.ts or an absolute path ending in /src/x.ts: both are checked here.
+  const found = text.matchAll(/(?:^|[^\w.-])(?:\.\/|\/(?:[\w.-]+\/)*)?((?:src|test)\/[\w./-]*\w\.\w+)/gm)
+  return [...new Set([...found].map((m) => m[1]))]
+}
+
+/** The numbered entries under a document's "## <heading>", up to the next heading of that level. */
+function numberedUnder(text: string, heading: string): string[] {
+  const start = text.indexOf(`\n## ${heading}\n`)
+  if (start < 0) return []
+  const rest = text.slice(start + heading.length + 5)
+  const section = rest.slice(0, rest.search(/\n## |$/))
+  return section.split('\n').filter((l) => /^\d+\. /.test(l))
+}
+
+test('step 26: every src/ and test/ path the waitlist plan names exists', () => {
+  assert.ok(existsSync(WAITLIST_PLAN), 'docs/waitlist.md is missing: the plan was not committed.')
+  const paths = sourcePaths(readFileSync(WAITLIST_PLAN, 'utf8'))
+  assert.ok(paths.includes('src/studio.ts') && paths.includes('src/tools.ts'), 'The plan does not name the studio and its tools.')
+  for (const path of paths) {
+    const target = resolve(ROOT, path)
+    assert.ok(
+      existsSync(target) && statSync(target).isFile(),
+      `docs/waitlist.md names ${path}, but there is no such file: the plan was written from what such code usually looks like.`,
+    )
+  }
+})
+
+test('step 26: the waitlist plan lists at least three open choices and an order of work', () => {
+  const text = readFileSync(WAITLIST_PLAN, 'utf8')
+  const choices = numberedUnder(text, 'Open choices')
+  assert.ok(choices.length >= 3, `docs/waitlist.md lists ${choices.length} open choices under "## Open choices", fewer than three.`)
+  assert.ok(numberedUnder(text, 'Order of work').length > 0, 'docs/waitlist.md has no numbered "## Order of work".')
+})
+
+test('step 26: the comment above lateCancellation names LATE_CANCELLATION_HOURS, not the number', () => {
+  const source = readFileSync(join(ROOT, 'src', 'tools.ts'), 'utf8')
+  const at = source.indexOf('export function lateCancellation(')
+  assert.ok(at > 0, 'src/tools.ts has no lateCancellation.')
+  const comment = source.slice(source.lastIndexOf('/**', at), at)
+  assert.match(comment, /LATE_CANCELLATION_HOURS/, "lateCancellation's comment does not name LATE_CANCELLATION_HOURS.")
+  assert.doesNotMatch(comment, /\b24\b/, "lateCancellation's comment writes the number, which drifts when the constant changes.")
+})
+
+test('step 26: the path check finds paths in prose and code spans, and only src/ and test/ ones', () => {
+  assert.deepEqual(
+    sourcePaths('Edit `src/tools.ts`, then src/studio.ts, and see test/fake-claude.ts. Not docs/x.md or mysrc/y.ts.'),
+    ['src/tools.ts', 'src/studio.ts', 'test/fake-claude.ts'],
+  )
+  assert.deepEqual(sourcePaths('./src/a.ts and /Users/x/claude-booking-agent/src/b.ts:42, foo.src/c.ts'), ['src/a.ts', 'src/b.ts'])
+  assert.deepEqual(numberedUnder('# T\n\n## Open choices\n\n1. a\n2. b\n\n## Next\n\n3. c\n', 'Open choices'), ['1. a', '2. b'])
+})
