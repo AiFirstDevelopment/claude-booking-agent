@@ -424,3 +424,213 @@ test('step 26: the path check finds paths in prose and code spans, and only src/
   assert.deepEqual(sourcePaths('./src/a.ts and /Users/x/claude-booking-agent/src/b.ts:42, foo.src/c.ts'), ['src/a.ts', 'src/b.ts'])
   assert.deepEqual(numberedUnder('# T\n\n## Open choices\n\n1. a\n2. b\n\n## Next\n\n3. c\n', 'Open choices'), ['1. a', '2. b'])
 })
+
+// Step 28: docs/code-map.md, the map a search of the code produced: each name src/tools.ts and src/agent.ts export,
+// and every file that takes it. A map nobody checks goes stale the first time a caller moves; these tests read the
+// imports themselves and hold the map to them, and hold its "Renamed" line to every file a rename should have reached.
+const CODE_MAP = join(ROOT, 'docs', 'code-map.md')
+const MAPPED = ['src/tools.ts', 'src/agent.ts']
+
+/** The names a file exports at its top level: functions, classes, constants, interfaces and types. */
+function exportedNames(text: string): string[] {
+  return [...text.matchAll(/^export\s+(?:async\s+)?(?:function\*?|const|let|class|interface|type|enum)\s+(\w+)/gm)].map((m) => m[1])
+}
+
+/** `a, type B, c as d` as the names it takes from the module: a, B and c. */
+const namesIn = (list: string) =>
+  list
+    .split(',')
+    .map((part) => part.trim().replace(/^type\s+/, '').split(/\s+as\s+|\s*:\s*/)[0].trim())
+    .filter((name) => /^\w+$/.test(name))
+
+/**
+ * What a file takes from each module it imports, by the module's path from the repository's root: the names in
+ * `import { ... } from`, the names read from an `import * as ns` (ns.name, or `const { ... } = ns`), and the names
+ * taken from `await import(...)`, a re-export (`export { ... } from`) and an inline type (`import('./x.ts').Name`).
+ * Only relative imports, the repository's own files, are kept.
+ */
+function usesIn(file: string, source: string): Map<string, Set<string>> {
+  // A commented-out import imports nothing: comments are dropped first (a line comment only where // starts it or
+  // follows a space, so a URL in a string stays).
+  const text = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')
+  const uses = new Map<string, Set<string>>()
+  const add = (specifier: string, names: string[]) => {
+    if (!specifier.startsWith('.')) return
+    const module = relative(ROOT, resolve(dirname(join(ROOT, file)), specifier))
+    const set = uses.get(module) ?? new Set<string>()
+    names.forEach((name) => set.add(name))
+    uses.set(module, set)
+  }
+  for (const m of text.matchAll(/export\s+(?:type\s+)?\{([^{}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) add(m[2], namesIn(m[1]))
+  for (const m of text.matchAll(/(?<!typeof\s)import\(\s*['"]([^'"]+)['"]\s*\)\.(\w+)/g)) add(m[1], [m[2]])
+  for (const m of text.matchAll(/import\s+(?:type\s+)?\{([^{}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) add(m[2], namesIn(m[1]))
+  for (const m of text.matchAll(/import\s+\*\s+as\s+(\w+)\s+from\s*['"]([^'"]+)['"]/g)) {
+    const ns = m[1]
+    const read = [...text.matchAll(new RegExp(`(?<![\\w.])${ns}\\.(\\w+)`, 'g'))].map((r) => r[1])
+    const destructured = [...text.matchAll(new RegExp(`\\{([^{}]*)\\}\\s*=\\s*${ns}\\b`, 'g'))].flatMap((r) => namesIn(r[1]))
+    add(m[2], [...read, ...destructured])
+  }
+  for (const m of text.matchAll(/\{([^{}]*)\}\s*=\s*\(?\s*await\s+import\(\s*['"]([^'"]+)['"]\s*\)/g)) add(m[2], namesIn(m[1]))
+  for (const m of text.matchAll(/\(\s*await\s+import\(\s*['"]([^'"]+)['"]\s*\)\s*\)\.(\w+)/g)) add(m[1], [m[2]])
+  return uses
+}
+
+/** The TypeScript files under src/ and test/, as paths from the repository's root. */
+function codeFiles(): string[] {
+  const walk = (dir: string): string[] =>
+    readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : [],
+    )
+  return [...walk('src'), ...walk('test')].sort()
+}
+
+/** Which files take each name from a module: name -> files, the module itself left out. */
+function takenFrom(module: string): Map<string, Set<string>> {
+  const taken = new Map<string, Set<string>>()
+  for (const file of codeFiles()) {
+    if (file === module) continue
+    for (const name of usesIn(file, readFileSync(join(ROOT, file), 'utf8')).get(module) ?? []) {
+      taken.set(name, (taken.get(name) ?? new Set()).add(file))
+    }
+  }
+  return taken
+}
+
+interface MapEntry {
+  module: string
+  name: string
+  usedBy: string[]
+}
+
+/** The map's entries: under each "## src/x.ts" heading, a table row "| `name` | kind | `file`, `file` |". */
+function mapEntries(text: string): MapEntry[] {
+  const entries: MapEntry[] = []
+  let module = ''
+  for (const line of text.split('\n')) {
+    const heading = line.match(/^## `?((?:src|test)\/[\w./-]+\.ts)`?\s*$/)
+    if (heading) module = heading[1]
+    else if (/^## /.test(line)) module = ''
+    const row = line.match(/^\|\s*`(\w+)`\s*\|[^|]*\|([^|]*)\|\s*$/)
+    if (module && row) {
+      const usedBy = [...row[2].matchAll(/`([^`]+)`/g)].map((m) => m[1])
+      entries.push({ module, name: row[1], usedBy })
+    }
+  }
+  return entries
+}
+
+/** The map's "Renamed: `OLD` to `NEW`" lines. */
+const renames = (text: string) => [...text.matchAll(/^Renamed: `(\w+)` to `(\w+)`/gm)].map((m) => ({ from: m[1], to: m[2] }))
+
+/** The files a rename has to reach: the code, the tests, Claude Code's own files, the docs and CLAUDE.md, not the map. */
+function renameScope(): string[] {
+  const walk = (dir: string): string[] =>
+    !existsSync(join(ROOT, dir))
+      ? []
+      : readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+          e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
+        )
+  return [...walk('src'), ...walk('test'), ...walk('.claude'), ...walk('docs'), 'CLAUDE.md'].filter(
+    (file) => file !== join('docs', 'code-map.md') && existsSync(join(ROOT, file)),
+  )
+}
+
+test('step 28: every name in the code map is exported where the map says', () => {
+  assert.ok(existsSync(CODE_MAP), 'docs/code-map.md is missing: the map was not committed.')
+  const entries = mapEntries(readFileSync(CODE_MAP, 'utf8'))
+  for (const module of MAPPED) {
+    assert.ok(entries.some((e) => e.module === module), `docs/code-map.md has no "## ${module}" table.`)
+  }
+  for (const { module, name } of entries) {
+    const source = join(ROOT, module)
+    assert.ok(existsSync(source), `docs/code-map.md has a table for ${module}, but there is no such file.`)
+    assert.ok(
+      exportedNames(readFileSync(source, 'utf8')).includes(name),
+      `docs/code-map.md lists ${name} in ${module}, but ${module} doesn't export it: the map is stale.`,
+    )
+  }
+})
+
+test('step 28: every file the code map lists takes that name from that file', () => {
+  for (const { module, name, usedBy } of mapEntries(readFileSync(CODE_MAP, 'utf8'))) {
+    for (const file of usedBy) {
+      const path = join(ROOT, file)
+      assert.ok(existsSync(path), `docs/code-map.md lists ${file} as using ${name}, but there is no such file.`)
+      const taken = usesIn(file, readFileSync(path, 'utf8')).get(module)
+      assert.ok(taken?.has(name), `docs/code-map.md lists ${file} as using ${name}, but ${file} doesn't import it from ${module}: the map is stale.`)
+    }
+  }
+})
+
+test('step 28: the code map lists every exported name and every file that imports it', () => {
+  const entries = mapEntries(readFileSync(CODE_MAP, 'utf8'))
+  for (const module of MAPPED) {
+    const listed = new Map(entries.filter((e) => e.module === module).map((e) => [e.name, e.usedBy]))
+    for (const name of exportedNames(readFileSync(join(ROOT, module), 'utf8'))) {
+      assert.ok(listed.has(name), `${module} exports ${name}, and docs/code-map.md doesn't list it.`)
+    }
+    for (const [name, files] of takenFrom(module)) {
+      for (const file of files) {
+        assert.ok(listed.get(name)?.includes(file), `${file} imports ${name} from ${module}, and docs/code-map.md doesn't list it there.`)
+      }
+    }
+  }
+})
+
+test('step 28: the map\'s rename is complete: the old name is nowhere a rename should reach', () => {
+  // The old name is put together, so this file itself doesn't hold it: test/ is in the rename's reach.
+  const old = ['DELEG', 'ATED'].join('')
+  const found = renames(readFileSync(CODE_MAP, 'utf8'))
+  assert.ok(
+    found.some((r) => r.from === old && r.to === 'COORDINATOR_DENIED'),
+    `docs/code-map.md has no line "Renamed: \`${old}\` to \`COORDINATOR_DENIED\`".`,
+  )
+  for (const { from, to } of found) {
+    assert.ok(exportedNames(readFileSync(join(ROOT, 'src', 'tools.ts'), 'utf8')).includes(to), `src/tools.ts doesn't export ${to}, the new name.`)
+    for (const file of renameScope()) {
+      const lines = readFileSync(join(ROOT, file), 'utf8').split('\n')
+      const at = lines.findIndex((line) => new RegExp(`\\b${from}\\b`).test(line))
+      assert.equal(at, -1, `${file}:${at + 1} still says ${from}, renamed to ${to}: the rename is half done.`)
+    }
+  }
+})
+
+test('step 28: the import reader sees named, namespace and dynamic imports, and only the repository\'s own', () => {
+  // The paths are put together here, so this file's own text holds no import of src/ for the map's check to find.
+  const [tools, agent, evals] = ['tools', 'agent', 'eval'].map((name) => `../src/${name}.ts`)
+  const text = [
+    `import { a, type B, c as d } from '${tools}'`,
+    `import type { E } from './other.ts'`,
+    `import * as agents from '${agent}'`,
+    `import { z } from 'zod'`,
+    'const { F } = agents as unknown as { F: 1 }',
+    'agents.G(); other.agents.H',
+    `const { runTool, J } = (await import('${tools}')) as typeof import('${tools}')`,
+    `const k = (await import('${evals}')).CASES`,
+  ].join('\n')
+  const uses = usesIn('test/x.test.ts', text)
+  assert.deepEqual([...uses.keys()].sort(), ['src/agent.ts', 'src/eval.ts', 'src/tools.ts', 'test/other.ts'])
+  assert.deepEqual([...uses.get('src/tools.ts')!].sort(), ['J', 'a', 'B', 'c', 'runTool'].sort())
+  assert.deepEqual([...uses.get('src/agent.ts')!].sort(), ['F', 'G'])
+  assert.deepEqual([...uses.get('src/eval.ts')!], ['CASES'])
+  assert.deepEqual(exportedNames('export const A = 1\nexport async function b() {}\nexport type C = 1\n  export const no = 2'), ['A', 'b', 'C'])
+  assert.deepEqual(
+    mapEntries('## src/tools.ts\n\n| Name | Kind | Used by |\n|---|---|---|\n| `x` | function | `src/a.ts`, `test/b.ts` |\n| `y` | constant | none outside this file |\n\n## Notes\n\n| `z` | a | `c` |'),
+    [
+      { module: 'src/tools.ts', name: 'x', usedBy: ['src/a.ts', 'test/b.ts'] },
+      { module: 'src/tools.ts', name: 'y', usedBy: [] },
+    ],
+  )
+})
+
+test('step 28: the import reader sees re-exports and inline types, and skips commented-out imports', () => {
+  const tools = ['..', 'src', 'tools.ts'].join('/')
+  const text = [
+    `export { runTool } from '${tools}'`,
+    `type T = import('${tools}').Chat`,
+    `// import { handOff } from '${tools}'`,
+    `/* import { memberFacts } from '${tools}' */`,
+    `const url = 'https://example.com' // import { tools } from '${tools}'`,
+  ].join('\n')
+  assert.deepEqual([...(usesIn('test/x.test.ts', text).get('src/tools.ts') ?? [])].sort(), ['Chat', 'runTool'])
+})

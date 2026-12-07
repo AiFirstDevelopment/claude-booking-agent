@@ -39,7 +39,7 @@ Read `src/tools.ts`, `src/studio.ts` and `.claude/rules/tools.md` first. Then ch
 - A rule the studio must keep is enforced in code in `src/tools.ts`, never only in the description or the system
   prompt in `src/agent.ts`.
 - The members' agent's `allowedTools` come from `tools`, so the new tool is allowed there by itself. The team's
-  subagents (`studioAgents` in `src/agent.ts`) and `DELEGATED` keep the tools they have unless the developer asks.
+  subagents (`studioAgents` in `src/agent.ts`) and `COORDINATOR_DENIED` keep the tools they have unless the developer asks.
 - Don't change an existing test's assertions. If one fails, the change is wrong, or stop and say which test and why.
 
 ## Finish

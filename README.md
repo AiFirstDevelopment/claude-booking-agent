@@ -518,6 +518,41 @@ changed. See Anthropic's docs: [Best practices](https://code.claude.com/docs/en/
 tests first), [Tools reference](https://code.claude.com/docs/en/tools-reference) (`AskUserQuestion`) and
 [Use examples effectively](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices).
 
+## Find it, then change it
+
+A developer asks Claude Code "where is runTool called, in both agents?". Claude Code's tools for code are Read (a
+file, or part of one), Write (a new file, or a whole file replaced), Edit (one exact piece of text in a file replaced),
+Glob (files whose names match a pattern), Grep (a search of file contents, built on ripgrep) and Bash (a shell
+command). On macOS, Linux and WSL, Claude Code leaves Glob and Grep out of its default tools and searches with `find`
+and `grep` through Bash instead. Naming either one in `--allowedTools` brings both back:
+`claude --allowedTools "Glob,Grep"`. An allow rule in a settings file doesn't. (`--tools Glob,Grep` would bring them
+back too, but it also replaces the whole set, so Read and Bash would be gone.)
+
+Claude doesn't read every file first. It searches for the name, reads the lines around each match, and follows the
+imports between files: `src/main.ts`, the entry point, imports the agents from `src/agent.ts`, which imports
+`studioOptions` and `runTool` from `src/tools.ts`. To make it start from the entry point, say so in the prompt. Neither SDK
+agent calls `runTool` itself: their options spread `studioOptions`, which returns the studio's MCP server and its
+hooks; each tool's handler in that server calls `runTool`, and the hooks run around the call. `CoordinatorAgent`
+extends `SdkBookingAgent`, so its tools take the same path. The hand-written `BookingAgent` calls `runTool` directly.
+What the search found is written down in `docs/code-map.md`: each name `src/tools.ts` and `src/agent.ts` export, and
+every file that imports it.
+
+Then one change, a rename: `DELEGATED`, step 19's list of the tools the coordinator doesn't call itself, becomes
+`COORDINATOR_DENIED`, which says what the hook does with them. An Edit replaces one exact string, and that string must
+appear exactly once in the file. `DELEGATED` appears twice in `src/tools.ts` (the constant and the hook's matcher), so
+an Edit of just `DELEGATED` is refused ("Found 2 matches of the string to replace, but replace_all is false"). There
+are two ways past it: a longer string, with enough of the line around it to match once, or `replace_all: true`. Claude
+uses Edit for a change to a file that exists, and Write for a new one, such as the map.
+
+`npm test` reads the imports itself (`import { ... } from`, `import * as`, `await import(...)`, a re-export and an
+inline `import('...').Name`, never one in a comment) and holds the map
+to them: a name the map lists that the file no longer exports, a file listed that no longer imports the name, an
+export the map leaves out, or an importer it leaves out each fails the test, naming it. The map's "Renamed" line is
+checked too: the old name must appear nowhere in `src/`, `test/`, `.claude/`, `docs/` or `CLAUDE.md`, so a leftover in
+a comment, where the compiler doesn't look, fails with its file and line. No earlier test changed. See Anthropic's
+docs: [Tools reference](https://code.claude.com/docs/en/tools-reference) and
+[Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents).
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -542,6 +577,10 @@ mode, save the plan as `docs/waitlist.md` with its choices numbered under `## Op
 `## Order of work`, and fix the comment above `lateCancellation`; `npm test` checks both.
 Step 27 builds the waitlist: take its tests (`git checkout step-27 -- test package.json`), see them fail, then add
 `join_waitlist` (`/add-studio-tool join_waitlist ...`) and the studio's waitlists until they pass.
+Step 28 maps where each name goes and renames one: take its tests (`git checkout step-28 -- test`), ask Claude where
+`runTool` is called, write what it found as `docs/code-map.md` (one `## src/tools.ts` and one `## src/agent.ts` table,
+each row a name, its kind and the files that import it, and the line ``Renamed: `DELEGATED` to `COORDINATOR_DENIED` ``),
+and rename the constant everywhere; `npm test` checks both.
 
 After your change:
 
@@ -589,6 +628,7 @@ returns to the finished agent.
 | 25 | Skills for the developers: `/add-studio-tool`, the four places a new tool goes and its rules, started only by a person; `/where-is-the-rule`, which finds where a rule is enforced in a forked Explore subagent and returns only a table; and a test that both parse with the fields they need and every file they name exists | [Skills](https://code.claude.com/docs/en/skills), [Subagents](https://code.claude.com/docs/en/sub-agents) |
 | 26 | Plan first, for a change across files: the waitlist planned in plan mode and committed as `docs/waitlist.md`, with the files it touches, its open choices and the order of work; a one-line fix done directly; and a test that every file the plan names exists | [Permission modes](https://code.claude.com/docs/en/permission-modes), [Subagents](https://code.claude.com/docs/en/sub-agents) |
 | 27 | Let Claude ask, then test first: the waitlist's open choices answered in an interview and written under "Decided", its tests written first from the answers and run red, then `join_waitlist`, the sixth tool, and the studio's waitlists until they pass; a freed place goes to the first member waiting who has a credit | [Best practices](https://code.claude.com/docs/en/best-practices), [Tools reference](https://code.claude.com/docs/en/tools-reference), [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) |
+| 28 | Find it, then change it: where `runTool` is called, found by search and by following imports from the entry point, written down in `docs/code-map.md`; `DELEGATED` renamed `COORDINATOR_DENIED` with Edit's one-match rule; and a test that holds the map to the imports | [Tools reference](https://code.claude.com/docs/en/tools-reference), [Effective context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) |
 
 ## License
 

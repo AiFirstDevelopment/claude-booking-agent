@@ -437,7 +437,7 @@ function studioHooks(studio: Studio, chat: Chat, coordinator = false): Hooks {
       ...(coordinator
         ? [
             {
-              matcher: `mcp__studio__(${DELEGATED.join('|')})`,
+              matcher: `mcp__studio__(${COORDINATOR_DENIED.join('|')})`,
               onFailure: 'block' as const,
               hooks: [
                 async (input: { agent_id?: string; tool_name?: string }) => {
@@ -522,4 +522,4 @@ export function studioOptions(studio: Studio, chat: Chat, { coordinator = false 
  * The studio tools the coordinator never calls itself (step 19): the four it hands to its subagents, and from step 27
  * join_waitlist, which no subagent has, so a waitlist request in the team agent goes to the front desk.
  */
-export const DELEGATED = ['search_classes', 'find_member', 'book_class', 'cancel_booking', 'join_waitlist']
+export const COORDINATOR_DENIED = ['search_classes', 'find_member', 'book_class', 'cancel_booking', 'join_waitlist']

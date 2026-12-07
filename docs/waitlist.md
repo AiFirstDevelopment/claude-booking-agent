@@ -45,7 +45,7 @@ queue.
    returns and when to use another tool); its `run` case through `matchedMember`, refusing another member with
    `NotAllowedError` as `book_class` does; its Zod fields in `studioServer`, without which the SDK agent won't start;
    `book_class`'s description pointing to `join_waitlist` on a full class; `memberFacts` and `find_member` showing the
-   member's waitlist; `DELEGATED` gaining `join_waitlist`; the hooks' trim of a search (`forClaude`) keeps `booked` and
+   member's waitlist; `COORDINATOR_DENIED` gaining `join_waitlist`; the hooks' trim of a search (`forClaude`) keeps `booked` and
    `capacity`, which say a class is full.
 3. `src/agent.ts`: the system prompt's tool count and the "five tools" comments; `coordinatorPrompt` says a waitlist
    request goes to the front desk with `hand_off`.
@@ -62,7 +62,7 @@ queue.
 ## Order of work
 
 1. `src/studio.ts` with `test/studio.test.ts`: the records and who gets a freed place, with no Claude involved.
-2. `src/tools.ts`: the definition, the `run` case, the Zod fields, `memberFacts` and `find_member`, `DELEGATED`.
+2. `src/tools.ts`: the definition, the `run` case, the Zod fields, `memberFacts` and `find_member`, `COORDINATOR_DENIED`.
 3. `test/agent.test.ts`: the refusals through the scripted Claude, then through the scripted SDK.
 4. `src/agent.ts`: the prompts and comments.
 5. `src/eval.ts`: the new case (not run in this step).
