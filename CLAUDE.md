@@ -14,6 +14,7 @@ classes. TypeScript on Node, the Claude API (`@anthropic-ai/sdk`) and the Claude
 - `npm run web`: the studio's website at http://localhost:3000. Needs `ANTHROPIC_API_KEY`.
 
 `npm test` names its test files one by one in `package.json`: a new test file is added there.
+For a long investigation, keep findings in `NOTES.md` (ignored by git) and read it first after `/compact` or a resume.
 
 ## Rules a change must keep
 

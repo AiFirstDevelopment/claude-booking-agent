@@ -553,6 +553,31 @@ a comment, where the compiler doesn't look, fails with its file and line. No ear
 docs: [Tools reference](https://code.claude.com/docs/en/tools-reference) and
 [Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents).
 
+## A long investigation that keeps its place
+
+A developer asks a question that takes a long session: for every rule the agent keeps (find the member first, one
+member a chat, late cancellations, the waitlist), where is it enforced in each of the two agents, and which test sees it
+fail? Over an hour the context fills with file contents, and what Claude read early is recalled less well: Anthropic
+calls it context rot, "as the number of tokens in the context window increases, the model's ability to accurately
+recall information from that context decreases".
+
+So the findings go into a notes file as they come, `NOTES.md`, and Claude reads it again rather than relying on what it
+read an hour ago. `CLAUDE.md` says so in one line, and `.gitignore` keeps `NOTES.md` out of git, half-findings and all.
+`/context` shows what fills the context; `/compact focus on the rules table` summarizes the session and keeps what the
+focus names, and after it Claude reads `NOTES.md` again. `/rename rules-map` names the session, and the next day
+`claude --resume rules-map` goes on from it. A session keeps the conversation, not the files: what changed since is
+told to it, from `git diff --stat`. When too much has changed, its earlier reads are stale: then start a fresh session
+from `NOTES.md` instead of resuming. `claude --resume rules-map --fork-session` starts a new session
+from the same investigation, to try a second layout of the table and keep the first.
+
+The result is `docs/rules.md`: one row a rule, where the hand-written agent enforces it, where the SDK agent does (the
+tool, a hook, or the coordinator's deny), and the tests that see it refused. `npm test` holds the table to the code: a
+test it names that is no longer in its file, or a name its file no longer defines, fails the test, naming the row. No
+rule changed, and no earlier test. See Anthropic's docs:
+[Context window](https://code.claude.com/docs/en/context-window),
+[CLI reference](https://code.claude.com/docs/en/cli-reference) and
+[Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents).
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -581,6 +606,10 @@ Step 28 maps where each name goes and renames one: take its tests (`git checkout
 `runTool` is called, write what it found as `docs/code-map.md` (one `## src/tools.ts` and one `## src/agent.ts` table,
 each row a name, its kind and the files that import it, and the line ``Renamed: `DELEGATED` to `COORDINATOR_DENIED` ``),
 and rename the constant everywhere; `npm test` checks both.
+Step 29 maps where each rule is kept: take its tests (`git checkout step-29 -- test`), ask Claude where each rule
+is enforced in both agents, keeping its findings in `NOTES.md`, and write the table as `docs/rules.md` (one row a rule:
+the rule, the hand-written agent, the SDK agent and the tests, each name in code after the file that defines it);
+`npm test` checks every name and test it gives.
 
 After your change:
 
@@ -629,6 +658,7 @@ returns to the finished agent.
 | 26 | Plan first, for a change across files: the waitlist planned in plan mode and committed as `docs/waitlist.md`, with the files it touches, its open choices and the order of work; a one-line fix done directly; and a test that every file the plan names exists | [Permission modes](https://code.claude.com/docs/en/permission-modes), [Subagents](https://code.claude.com/docs/en/sub-agents) |
 | 27 | Let Claude ask, then test first: the waitlist's open choices answered in an interview and written under "Decided", its tests written first from the answers and run red, then `join_waitlist`, the sixth tool, and the studio's waitlists until they pass; a freed place goes to the first member waiting who has a credit | [Best practices](https://code.claude.com/docs/en/best-practices), [Tools reference](https://code.claude.com/docs/en/tools-reference), [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) |
 | 28 | Find it, then change it: where `runTool` is called, found by search and by following imports from the entry point, written down in `docs/code-map.md`; `DELEGATED` renamed `COORDINATOR_DENIED` with Edit's one-match rule; and a test that holds the map to the imports | [Tools reference](https://code.claude.com/docs/en/tools-reference), [Effective context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) |
+| 29 | A long investigation that keeps its place: findings kept in `NOTES.md` (ignored by git) and read again after `/compact` or a resume, the session named and resumed with `claude --resume`, told what changed since, started fresh from the notes when its reads are stale, and forked to try a second layout; the result, `docs/rules.md`, where each rule is kept in each agent and the tests that see it refused, held to the code by `npm test` | [Context window](https://code.claude.com/docs/en/context-window), [CLI reference](https://code.claude.com/docs/en/cli-reference), [Effective context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) |
 
 ## License
 

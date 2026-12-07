@@ -634,3 +634,141 @@ test('step 28: the import reader sees re-exports and inline types, and skips com
   ].join('\n')
   assert.deepEqual([...(usesIn('test/x.test.ts', text).get('src/tools.ts') ?? [])].sort(), ['Chat', 'runTool'])
 })
+
+// Step 29: a long investigation that keeps its place. Its result is docs/rules.md, a table of where each rule is kept
+// in each agent and the test that sees it refused. These tests hold the table to the code, so a test or function
+// renamed later fails here, naming the row; and they keep the investigation's notes file, NOTES.md, out of git.
+const RULES = join(ROOT, 'docs', 'rules.md')
+
+/** The tests a file defines, by name: each top-level test('...') or test("..."). */
+function testNames(text: string): string[] {
+  return [...text.matchAll(/^test\((['"])((?:\\.|(?!\1)[^\\])*)\1/gm)].map((m) => m[2].replace(/\\(.)/g, '$1'))
+}
+
+/**
+ * Whether a file defines a name: a function, constant, class, interface or type, or a method of a class. A method is
+ * its name, its parameters and then its body's brace on the same line, so a call such as `  handOff(a, {` is not one.
+ */
+function defines(text: string, name: string): boolean {
+  const escaped = name.replace(/[$]/g, '\\$')
+  return (
+    new RegExp(`\\b(?:function\\*?|const|let|class|interface|type|enum)\\s+${escaped}\\b`).test(text) ||
+    new RegExp(`^\\s+(?:(?:private|public|protected|static|async)\\s+)*${escaped}\\s*\\([^()]*\\)\\s*(?::[^{=;]+)?\\{\\s*$`, 'm').test(text)
+  )
+}
+
+/** A cell's code spans as references: each name with the file named before it in the cell. */
+function references(cell: string): { file?: string; name: string }[] {
+  let file: string | undefined
+  const found: { file?: string; name: string }[] = []
+  for (const [, span] of cell.matchAll(/`([^`]+)`/g)) {
+    if (/^(?:src|test)\/[\w./-]+\.ts$/.test(span)) file = span
+    else found.push({ file, name: span })
+  }
+  return found
+}
+
+interface RuleRow {
+  rule: string
+  handWritten: { file?: string; name: string }[]
+  sdk: { file?: string; name: string }[]
+  tests: { file?: string; name: string }[]
+}
+
+/** The table's rows, each with the names in its two agents' cells and the tests in its last cell. */
+function ruleRows(text: string): RuleRow[] {
+  return text
+    .split('\n')
+    .filter((line) => /^\|/.test(line) && !/^\|\s*-/.test(line) && !/^\|\s*Rule\s*\|/.test(line))
+    .map((line) => {
+      const cells = line.replace(/^\|/, '').replace(/\|\s*$/, '').split('|').map((c) => c.trim())
+      return { rule: cells[0], handWritten: references(cells[1] ?? ''), sdk: references(cells[2] ?? ''), tests: references(cells[3] ?? '') }
+    })
+}
+
+/** What is wrong with the table, each problem naming its row: an empty cell, a name not defined, a test not there. */
+function rulesProblems(text: string, read: (file: string) => string | undefined): string[] {
+  const problems: string[] = []
+  for (const row of ruleRows(text)) {
+    const label = row.rule.split(':')[0]
+    for (const [cell, refs] of [['hand-written agent', row.handWritten], ['SDK agent', row.sdk]] as const) {
+      if (!refs.length) problems.push(`"${label}" names nothing in its ${cell} cell.`)
+      for (const { file, name } of refs) {
+        const source = file && read(file)
+        if (!file) problems.push(`"${label}" names ${name} in its ${cell} cell with no file before it.`)
+        else if (source === undefined) problems.push(`"${label}" names ${file}, and there is no such file.`)
+        else if (!defines(source, name)) problems.push(`"${label}" names ${name} in ${file}, and ${file} doesn't define it.`)
+      }
+    }
+    if (!row.tests.length) problems.push(`"${label}" names no test that sees it refused.`)
+    for (const { file, name } of row.tests) {
+      const source = file && read(file)
+      if (!file || source === undefined) problems.push(`"${label}" names the test "${name}" with no test file before it.`)
+      else if (!testNames(source).includes(name)) problems.push(`"${label}" names the test "${name}", and ${file} has no test of that name.`)
+    }
+  }
+  return problems
+}
+
+const readRepoFile = (file: string) => (existsSync(join(ROOT, file)) ? readFileSync(join(ROOT, file), 'utf8') : undefined)
+
+test('step 29: every rule names where each agent keeps it and a test that sees it refused', () => {
+  assert.ok(existsSync(RULES), 'docs/rules.md is missing: the investigation\'s table was not committed.')
+  const text = readFileSync(RULES, 'utf8')
+  const rows = ruleRows(text)
+  for (const rule of ['Find the member first', 'One member a chat', 'Late cancellations', 'The waitlist']) {
+    assert.ok(rows.some((r) => r.rule.startsWith(rule)), `docs/rules.md has no row for "${rule}".`)
+  }
+  const problems = rulesProblems(text, readRepoFile)
+  assert.deepEqual(problems, [], `docs/rules.md is stale:\n${problems.join('\n')}`)
+})
+
+test('step 29: the rules check names a renamed test, a missing function and an empty cell', () => {
+  const files: Record<string, string> = {
+    'src/a.ts': 'export function kept() {}\nclass Shop {\n  private method(x: number): Promise<void> {\n  }\n}\nexport const LIMIT = 1\nfunction f() {\n  called(1, {\n  })\n}',
+    'test/a.test.ts': "test('step 1: kept', () => {})\ntest(\"step 2: it's kept\", () => {})\ntest('step 3: it\\'s kept too', () => {})",
+  }
+  const table = (cells: string) => `| Rule | Hand | SDK | Test |\n|---|---|---|---|\n| One rule: said | ${cells} |`
+  const check = (cells: string) => rulesProblems(table(cells), (file) => files[file])
+  assert.deepEqual(
+    check("`src/a.ts`: `kept` and `method` | `src/a.ts`: `LIMIT` | `test/a.test.ts`: `step 1: kept`, `step 2: it's kept`, `step 3: it's kept too`"),
+    [],
+  )
+  assert.deepEqual(check('`src/a.ts`: `kept` | `src/a.ts`: `kept` | `test/a.test.ts`: `step 1: renamed`'), [
+    '"One rule" names the test "step 1: renamed", and test/a.test.ts has no test of that name.',
+  ])
+  assert.deepEqual(check('`src/a.ts`: `gone` and `called` | `src/b.ts`: `kept` | `test/a.test.ts`: `step 1: kept`'), [
+    '"One rule" names gone in src/a.ts, and src/a.ts doesn\'t define it.',
+    '"One rule" names called in src/a.ts, and src/a.ts doesn\'t define it.',
+    '"One rule" names src/b.ts, and there is no such file.',
+  ])
+  assert.deepEqual(check('nothing in code | `kept` | '), [
+    '"One rule" names nothing in its hand-written agent cell.',
+    '"One rule" names kept in its SDK agent cell with no file before it.',
+    '"One rule" names no test that sees it refused.',
+  ])
+})
+
+test('step 29: NOTES.md is ignored by git, and CLAUDE.md says to read it first after /compact or a resume', () => {
+  const lines = readFileSync(join(ROOT, '.gitignore'), 'utf8').split('\n').map((l) => l.trim())
+  assert.ok(
+    lines.some((l) => l === 'NOTES.md' || l === '/NOTES.md'),
+    'NOTES.md is not in .gitignore: half-finished findings could be committed for the whole team.',
+  )
+  assert.match(
+    readFileSync(CLAUDE_MD, 'utf8'),
+    /NOTES\.md[^\n]*\/compact[^\n]*resume/,
+    'CLAUDE.md does not say to keep findings in NOTES.md and read it first after /compact or a resume.',
+  )
+  const git = (...args: string[]) => {
+    try {
+      return { ok: true, out: execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' }) }
+    } catch {
+      return { ok: false, out: '' }
+    }
+  }
+  // Outside a git checkout (a downloaded ZIP), .gitignore is all there is to check.
+  if (git('rev-parse', '--is-inside-work-tree').out.trim() !== 'true') return
+  assert.ok(git('check-ignore', '-q', 'NOTES.md').ok, 'git does not ignore NOTES.md.')
+  assert.equal(git('ls-files', 'NOTES.md').out, '', 'NOTES.md is committed.')
+})
