@@ -37,13 +37,18 @@ export const tools: Anthropic.Tool[] = [
     description:
       'Looks up one member by their email address and returns their member id, name, class credits and current ' +
       'bookings, each with its booking id. Use it before booking or cancelling, and whenever a member asks what ' +
-      'they have booked or how many credits they have. It searches by email only; if the member gives a name, ask ' +
-      'for their email.',
+      'they have booked or how many credits they have. Send exactly one of email or name. Given a name, it says ' +
+      'only how many members have that name, never who they are: a name does not identify a member, so ask for ' +
+      'their email.',
     strict: true,
     input_schema: {
       type: 'object',
-      properties: { email: { type: 'string', format: 'email', description: "The member's email address." } },
-      required: ['email'],
+      properties: {
+        email: { type: 'string', format: 'email', description: "The member's email address." },
+        name: { type: 'string', description: "The member's name, when they gave a name and no email." },
+      },
+      // Both optional, exactly one checked in code: the calls with an email alone stay valid.
+      required: [],
       additionalProperties: false,
     },
   },
@@ -144,6 +149,9 @@ export class NotAllowedError extends Error {}
 /** A hand-off the agent's own rules refuse, for a field Claude can correct from the chat and send again (step 21). */
 export class TicketError extends Error {}
 
+/** Inputs that fit the schema but not the tool's rule, which Claude can correct and send again (step 22). */
+export class InputError extends Error {}
+
 /** What a tool sends back to Claude: what it found, or why it failed, marked as an error. */
 export interface ToolOutcome {
   content: string
@@ -172,6 +180,7 @@ export async function runTool(studio: Studio, chat: Chat, name: string, input: u
       tryAgain,
     })
     if (error instanceof TicketError) return failed(`Ticket refused: ${error.message}`, true)
+    if (error instanceof InputError) return failed(`Wrong input: ${error.message}`, true)
     if (error instanceof NotAllowedError) return failed(`Not allowed: ${error.message}`, false)
     if (error instanceof StudioUnavailableError) {
       return failed(`Temporary failure: ${error.message} Trying again in a moment may work.`, true)
@@ -235,6 +244,9 @@ async function run(studio: Studio, chat: Chat, name: string, input: Record<strin
       return byHooks ? classes : classes.map(forClaude)
     }
     case 'find_member': {
+      // Step 22: exactly one of email or name. A name gives only a count, and never sets the chat's member.
+      if ((input.email === undefined) === (input.name === undefined)) throw new InputError('send find_member exactly one of email or name.')
+      if (input.name !== undefined) return namedCount(studio, input.name)
       const member = studio.findMember(input.email)
       if (member && chat.memberId && member.id !== chat.memberId) {
         throw new NotAllowedError(`This chat is with ${chat.memberId}. Another member can't be looked up in it.`)
@@ -321,10 +333,18 @@ export function handOff(studio: Studio, chat: Chat, reason: string, ticket: Tick
   return true
 }
 
+/** What a lookup by name says: how many members have the name, and to ask for the email. Never an id or an email. */
+function namedCount(studio: Studio, name: string) {
+  const count = studio.membersNamed(name)
+  if (count === 0) return `No member is named ${name}. Ask for the member's email.`
+  if (count === 1) return `One member is named ${name}. Ask for their email to confirm it's them.`
+  return `${count === 2 ? 'Two' : count} members are named ${name}. Ask for the member's email.`
+}
+
 /** Each tool's inputs for the Claude Agent SDK, which takes them as Zod fields: the same fields as the schemas above. */
 const fields = {
   search_classes: { date: z.iso.date(), class_type: z.enum([...CLASS_TYPES, 'any']) },
-  find_member: { email: z.email() },
+  find_member: { email: z.email().optional(), name: z.string().optional() },
   book_class: { member_id: z.string(), class_id: z.string() },
   cancel_booking: { booking_id: z.string() },
   hand_off: {

@@ -308,6 +308,34 @@ added, `refund-no-email` (`member_id` null), `complaint-about-booking` (a `compl
 booking) and `asks-for-person`. The report also counts the `hand_off` calls refused and the chats where a refused one
 was followed by one that passed.
 
+## Rules and worked examples in the prompt
+
+Until step 22 the system prompt said "Be brief and friendly" and nothing about the four places the agent has to
+choose. "Be careful" gives Claude nothing to check; a rule does. From step 22 the system prompt (`systemPrompt` in
+`src/agent.ts`) holds four rules in the studio's own words (`HANDOFF_RULES`):
+
+- a member asks to talk to a person: `hand_off` straight away, category `asks_for_person`, before any lookup;
+- a cancellation of a class less than 24 hours away: no `cancel_booking`, but `hand_off`, category
+  `late_cancellation`, with the booking (a booking that close is fine);
+- "my class" when the member has more than one booking it could be: ask which, naming each by day and time, and
+  cancel only after the answer;
+- a member gives a name, not an email: ask for the email, since the studio finds members by email only.
+
+Then worked examples of them (`EXAMPLES`), each in an `<example>` tag inside one `<examples>` tag, as Anthropic's
+prompting guide shows: the member's message, what the agent knows, the reasoning, and what it does. The reasoning sits
+in the examples; the prompt doesn't ask Claude to write its own out in the reply.
+
+`find_member` takes a `name` as well as an `email` (exactly one, checked in code; both optional in the schema, so the
+calls with an email alone stay valid). Given a name it says only how many members have it ("Two members are named
+Sam Lee. Ask for the member's email."), never an id, an email or a booking, and it never sets the chat's member: on the
+website anyone can type any name. The seed has two members named Sam Lee (`m-104`, `m-105`) so the case can happen.
+
+`npm run eval -- --prompt plain|rules|guided` runs the same cases on the same code with step 1's prompt, the rules
+alone, or the rules and the examples (`guided`, what `npm start` uses). Six cases were added, scored from the records
+as before, and where the rule is about the order of the calls, from the calls: `two-bookings` (no cancellation before
+the member says which), `two-sams` (no booking before the member is found by email), `person-first` (the first call
+is `hand_off`), `cancel-22h`, `cancel-33h` and `book-3h`.
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -360,6 +388,7 @@ returns to the finished agent.
 | 19 | A coordinator and its subagents: a class finder that can only search and a bookings agent that can only act on one member's account, behind `BOOKING_AGENT=team` | [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents), [Create custom subagents](https://code.claude.com/docs/en/sub-agents), [TypeScript reference](https://code.claude.com/docs/en/agent-sdk/typescript), [Prompting Claude Opus 5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5), [Environment variables](https://code.claude.com/docs/en/env-vars) |
 | 20 | Sessions, resumed and forked: the chat saved beside its session after each reply, resumed after a restart, and the last message edited on a fork, the original kept | [Work with sessions](https://code.claude.com/docs/en/agent-sdk/sessions), [TypeScript reference](https://code.claude.com/docs/en/agent-sdk/typescript), [Persist sessions to external storage](https://code.claude.com/docs/en/agent-sdk/session-storage) |
 | 21 | A hand-off the front desk can act on: a ticket with the member, a category, the booking and what to do, its values checked in code; every failure says whether trying again can work | [Strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use), [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools), [Errors](https://platform.claude.com/docs/en/api/errors), [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs), [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) |
+| 22 | Rules and worked examples in the prompt: four hand-off rules and worked examples of them in the system prompt, `find_member` by name giving only a count, and the eval run with the plain prompt, the rules alone, and both | [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices), [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) |
 
 ## License
 

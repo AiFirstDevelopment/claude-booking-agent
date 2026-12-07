@@ -1,10 +1,10 @@
 // npm run eval: runs every case of the live eval on your API key and writes the results to evals/.
 // npm run eval -- --repeat 3 runs each case three times; --case late-cancel runs one case (or several, by commas).
 // --agent team runs the chats through step 19's coordinator and its subagents. --max-usd 5 starts no new chat once the
-// chats so far have cost that much.
+// chats so far have cost that much. --prompt plain|rules|guided picks step 22's system prompt (guided unless given).
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { EFFORT, MODEL } from './agent.ts'
+import { EFFORT, MODEL, PROMPTS, type PromptKind } from './agent.ts'
 import { type AgentKind, CASES, type CaseResult, EVAL_NOW, runCase } from './eval.ts'
 
 if (!process.env.ANTHROPIC_API_KEY) {
@@ -17,6 +17,7 @@ const { values } = parseArgs({
     case: { type: 'string' },
     agent: { type: 'string', default: 'single' },
     'max-usd': { type: 'string' },
+    prompt: { type: 'string', default: 'guided' },
   },
 })
 const repeat = Number(values.repeat)
@@ -24,8 +25,9 @@ const wanted = values.case?.split(',')
 const cases = CASES.filter((c) => !wanted || wanted.includes(c.id))
 const agent = values.agent as AgentKind
 const maxUsd = values['max-usd'] === undefined ? Infinity : Number(values['max-usd'])
-if (!(repeat >= 1) || cases.length === 0 || (wanted && cases.length !== wanted.length) || !['single', 'team'].includes(agent) || !(maxUsd > 0)) {
-  console.log(`Usage: npm run eval -- [--repeat N] [--agent single|team] [--max-usd D] [--case ${CASES.map((c) => c.id).join('|')}[,...]]`)
+const prompt = values.prompt as PromptKind
+if (!(repeat >= 1) || cases.length === 0 || (wanted && cases.length !== wanted.length) || !['single', 'team'].includes(agent) || !(maxUsd > 0) || !PROMPTS.includes(prompt)) {
+  console.log(`Usage: npm run eval -- [--repeat N] [--agent single|team] [--max-usd D] [--prompt ${PROMPTS.join('|')}] [--case ${CASES.map((c) => c.id).join('|')}[,...]]`)
   process.exit(1)
 }
 
@@ -47,7 +49,7 @@ const worker = async () => {
     const { c, run } = jobs[next++]
     let result: CaseResult
     try {
-      result = await runCase(c, undefined, { agent })
+      result = await runCase(c, undefined, { agent, prompt })
     } catch (error) {
       // A chat that failed to run counts as a failure, with the error as its reason.
       result = { id: c.id, passed: false, failures: [`The chat failed: ${(error as Error).message}`], replies: [], calls: [], handOffs: [], costUsd: 0, agent }
@@ -88,7 +90,7 @@ const totals = {
   subagentModels: [...new Set(results.flatMap((r) => (r.spawns ?? []).map((x) => x.model ?? 'unknown')))],
 }
 const date = new Date().toISOString()
-const report = { date, agent, model: MODEL, effort: EFFORT, studioClock: EVAL_NOW, repeat, totals, results }
+const report = { date, agent, prompt, model: MODEL, effort: EFFORT, studioClock: EVAL_NOW, repeat, totals, results }
 
 const rows = cases.map((c) => {
   const runs = results.filter((r) => r.id === c.id)
@@ -103,7 +105,7 @@ const rows = cases.map((c) => {
 const markdown = [
   `# Live eval, ${date.slice(0, 10)}`,
   '',
-  `${agent === 'team' ? 'The coordinator and its subagents' : 'The single agent'}, ${MODEL}, effort ${EFFORT}, studio clock ` +
+  `${agent === 'team' ? 'The coordinator and its subagents' : `The single agent, the ${prompt} system prompt`}, ${MODEL}, effort ${EFFORT}, studio clock ` +
     `${EVAL_NOW}, each case run ${repeat} time${repeat === 1 ? '' : 's'}.`,
   `${totals.passed} of ${totals.chats} chats passed. ${totals.toolCalls} tool calls, ${totals.refusedCalls} refused; ` +
     `${totals.handOffs} hand-offs; ${totals.subagentSpawns} subagents started` +
@@ -124,7 +126,7 @@ const markdown = [
 ].join('\n')
 
 mkdirSync('evals', { recursive: true })
-const name = `evals/${date.slice(0, 16).replace(':', '')}-${MODEL}-${EFFORT}-${agent}`
+const name = `evals/${date.slice(0, 16).replace(':', '')}-${MODEL}-${EFFORT}-${agent}-${prompt}`
 writeFileSync(`${name}.json`, `${JSON.stringify(report, null, 2)}\n`)
 writeFileSync(`${name}.md`, markdown)
 console.log(`\n${totals.passed} of ${totals.chats} chats passed, $${totals.costUsd.toFixed(2)}. Results in ${name}.md and ${name}.json.`)

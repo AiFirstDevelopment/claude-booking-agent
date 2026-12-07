@@ -99,6 +99,9 @@ export class Studio {
       { id: 'm-101', name: 'Ana Ruiz', email: 'ana@example.com', credits: 5 },
       { id: 'm-102', name: 'Ben Okafor', email: 'ben@example.com', credits: 0 },
       { id: 'm-103', name: 'Chloe Park', email: 'chloe@example.com', credits: 2 },
+      // Step 22: two members with the same name, so a name alone can't say who is chatting.
+      { id: 'm-104', name: 'Sam Lee', email: 'sam.lee@example.com', credits: 3 },
+      { id: 'm-105', name: 'Sam Lee', email: 'sam.lee2@example.com', credits: 3 },
     ]
     for (let day = 0; day < 7; day++) {
       const date = addDays(today, day)
@@ -129,6 +132,13 @@ export class Studio {
   findMember(email: string): Member | undefined {
     this.check()
     return this.members.find((m) => m.email.toLowerCase() === email.trim().toLowerCase())
+  }
+
+  /** How many members have this name (step 22). A count only: a name never says which member is chatting. */
+  membersNamed(name: string): number {
+    this.check()
+    const wanted = name.trim().replace(/\s+/g, ' ').toLowerCase()
+    return this.members.filter((m) => m.name.toLowerCase() === wanted).length
   }
 
   member(id: string): Member | undefined {

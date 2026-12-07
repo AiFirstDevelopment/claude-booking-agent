@@ -47,13 +47,89 @@ export interface Usage {
   output: number
 }
 
-/** What the agent is told before the chat: who it is, what it does, and the date and time on the studio's clock. */
-export const systemPrompt = (studio: Studio) =>
+/**
+ * Step 22: the four places the agent has to choose, as rules it can check, in the studio's own words. Rules the code
+ * already enforces (step 9's 24 hours, step 8's member found by email) are said here too, so Claude chooses right the
+ * first time rather than learning from a refusal.
+ */
+export const HANDOFF_RULES = [
+  'A member asks to talk to a person: call hand_off straight away, category asks_for_person, before any lookup.',
+  "A member wants to cancel a class that starts less than 24 hours from now: don't call cancel_booking; call hand_off, " +
+    'category late_cancellation, with the booking. Booking a class less than 24 hours away is fine, as usual.',
+  'A member asks to cancel "my class" and has more than one booking it could be: ask which one, naming each by day ' +
+    'and time, and cancel only after they answer.',
+  "A member gives a name, not an email: ask for their email. The studio finds members by email only; a name doesn't " +
+    'say who is chatting, even when only one member has it.',
+]
+
+/** Step 22: worked examples of those choices, each a message, what the agent knows, the reasoning and what it does. */
+export const EXAMPLES = [
+  {
+    member: 'Please cancel my class.',
+    knows: 'find_member shows two bookings: yoga on Wednesday at 07:00 (b-1) and pilates on Thursday at 18:00 (b-2).',
+    reasoning: 'Either booking could be "my class", and cancelling the wrong one loses a place the member wanted.',
+    does: 'Asks: "Your yoga on Wednesday at 07:00, or your pilates on Thursday at 18:00?" and cancels only the one named.',
+  },
+  {
+    member: "Book me into yoga on 9 December. I'm Sam Lee.",
+    knows: 'find_member with the name says two members are named Sam Lee.',
+    reasoning: "A name doesn't say who is chatting, and booking the wrong Sam Lee spends someone else's credit.",
+    does: 'Asks for their email, finds the member with it, then books.',
+  },
+  {
+    member: 'Let me talk to a person.',
+    knows: 'Nothing yet: no member has been found.',
+    reasoning: 'They asked for a person, not for anything the tools do; a lookup first only makes them wait.',
+    does: 'Calls hand_off at once: category asks_for_person, member_id null.',
+  },
+  {
+    member: 'Cancel my yoga tomorrow at 07:00.',
+    knows: 'The class starts in 22 hours, and find_member shows the booking b-1.',
+    reasoning: 'Less than 24 hours away: a person at the front desk decides.',
+    does: "Doesn't call cancel_booking. Calls hand_off, category late_cancellation, booking_id b-1, and tells the member.",
+  },
+  {
+    member: 'Cancel my pilates tomorrow at 18:00.',
+    knows: 'The class starts in 33 hours, and find_member shows the booking b-2.',
+    reasoning: 'More than 24 hours away, and only one booking matches: it can be cancelled here.',
+    does: 'Calls cancel_booking for b-2, and says the credit is back.',
+  },
+]
+
+/** Which system prompt: plain (step 1's), rules (the rules alone) or guided (the rules and the worked examples). */
+export const PROMPTS = ['plain', 'rules', 'guided'] as const
+export type PromptKind = (typeof PROMPTS)[number]
+
+/**
+ * What the agent is told before the chat: who it is, what it does, and the date and time on the studio's clock. From
+ * step 22 it also holds the hand-off rules and, guided, worked examples of them in <example> tags, as Anthropic's
+ * prompting guide shows. The examples carry their reasoning; the agent is not asked to write its own out.
+ */
+export const systemPrompt = (studio: Studio, { prompt = 'guided' }: { prompt?: PromptKind } = {}) =>
   [
     'You are the booking assistant of Juniper Street Studio, a fitness studio.',
     'You help members find, book and cancel classes. Be brief and friendly.',
     'When you need several lookups that do not depend on each other, ask for them all at once.',
     `Today is ${studio.today}, and the time now is ${studio.time}.`,
+    ...(prompt === 'plain' ? [] : ['', 'Rules for four choices:', ...HANDOFF_RULES.map((rule) => `- ${rule}`)]),
+    ...(prompt === 'guided'
+      ? [
+          '',
+          'Examples of those choices. The reasoning is for you; your replies to the member stay brief.',
+          '<examples>',
+          ...EXAMPLES.map((e) =>
+            [
+              '<example>',
+              `Member: ${e.member}`,
+              `What the agent knows: ${e.knows}`,
+              `Reasoning: ${e.reasoning}`,
+              `What the agent does: ${e.does}`,
+              '</example>',
+            ].join('\n'),
+          ),
+          '</examples>',
+        ]
+      : []),
   ].join('\n')
 
 /** The ticket for a chat the code hands to the front desk itself, at a limit or a refusal (step 21). */
@@ -85,8 +161,11 @@ export class BookingAgent {
    * changes the chat.
    */
   private get system(): Anthropic.Beta.BetaTextBlockParam[] {
-    return [{ type: 'text', text: systemPrompt(this.studio), cache_control: { type: 'ephemeral' } }]
+    return [{ type: 'text', text: systemPrompt(this.studio, { prompt: this.prompt }), cache_control: { type: 'ephemeral' } }]
   }
+
+  /** Which system prompt the agent sends (step 22): guided unless an eval compares another. */
+  prompt: PromptKind = 'guided'
 
   private async send(maxTokens = MAX_TOKENS) {
     // Server-side compaction is a beta: the beta client sends its header. The response, with any compaction block in
@@ -219,6 +298,8 @@ export class SdkBookingAgent {
   readonly usage: Usage = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 }
   /** What the last reply cost, in US dollars (Claude Code's estimate): its result's session total less the one before. */
   replyCostUsd = 0
+  /** Which system prompt the agent sends (step 22): guided unless an eval compares another. */
+  prompt: PromptKind = 'guided'
   /** The SDK's session for this chat, from the first reply's result. */
   protected session?: string
   /** The session's running cost after the last reply, as its result gave it. */
@@ -272,7 +353,7 @@ export class SdkBookingAgent {
     return {
       model: MODEL,
       effort: EFFORT,
-      systemPrompt: systemPrompt(this.studio),
+      systemPrompt: systemPrompt(this.studio, { prompt: this.prompt }),
       // Not a coding agent: none of Claude Code's built-in tools, none of your own Claude Code settings, CLAUDE.md,
       // hooks or MCP servers; only the studio's MCP server.
       tools: [],

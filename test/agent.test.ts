@@ -999,3 +999,62 @@ test('step 21: a hand-off is a ticket the front desk can act on, its values chec
   assert.equal(late.handOffs.length, 1)
   again.done(third.messages)
 })
+
+test('step 22: the system prompt holds the hand-off rules and worked examples, and a name never identifies a member', async () => {
+  // Typed so this test also compiles against the agent before this step, where it fails on the assertions instead.
+  const step = agents as unknown as {
+    HANDOFF_RULES?: string[]
+    EXAMPLES?: { member: string; knows: string; reasoning: string; does: string }[]
+    systemPrompt: (studio: Studio, options?: { prompt?: string }) => string
+  }
+  assert.ok(step.HANDOFF_RULES && step.EXAMPLES, 'src/agent.ts exports no HANDOFF_RULES and EXAMPLES.')
+  const studio = new Studio(`${TODAY}T09:00`)
+  const guided = step.systemPrompt(studio)
+  const rules = step.systemPrompt(studio, { prompt: 'rules' })
+  const plain = step.systemPrompt(studio, { prompt: 'plain' })
+  assert.equal(step.HANDOFF_RULES.length, 4, 'There are not four hand-off rules.')
+  assert.ok(step.EXAMPLES.length >= 3 && step.EXAMPLES.length <= 5, 'Not three to five worked examples.')
+  for (const rule of step.HANDOFF_RULES) {
+    assert.ok(guided.includes(rule), `The guided prompt is missing a rule: ${rule}`)
+    assert.ok(rules.includes(rule), `The rules prompt is missing a rule: ${rule}`)
+    assert.ok(!plain.includes(rule), 'The plain prompt holds a rule.')
+  }
+  const examples = /<examples>\n([\s\S]*)\n<\/examples>/.exec(guided)?.[1] ?? ''
+  assert.equal(examples.match(/<example>/g)?.length, step.EXAMPLES.length, 'The examples are not each in an <example> tag inside one <examples> tag.')
+  for (const e of step.EXAMPLES) {
+    for (const part of [e.member, e.knows, e.reasoning, e.does]) assert.ok(examples.includes(part), `An example is missing: ${part}`)
+  }
+  assert.ok(!rules.includes('<example') && !plain.includes('<example'), 'Only the guided prompt has examples.')
+  assert.match(plain, /Today is 2026-12-07, and the time now is 09:00/)
+
+  // find_member by name: a count, never who; neither a name with two members nor one with one sets the chat's member.
+  const sdk = new FakeAgentSdk([
+    {
+      rounds: [
+        [{ name: 'find_member', input: { name: 'Sam Lee' } }],
+        [{ name: 'find_member', input: { name: 'Ana Ruiz' } }],
+        [{ name: 'find_member', input: { email: 'sam.lee2@example.com', name: 'Sam Lee' } }],
+        [{ name: 'find_member', input: {} }],
+        [{ name: 'book_class', input: { member_id: 'm-105', class_id: 'c-2026-12-09-0700' } }],
+        [{ name: 'find_member', input: { email: 'sam.lee2@example.com' } }],
+      ],
+      text: "Hi Sam, you're found.",
+    },
+  ])
+  const agent = new (agents as unknown as { SdkBookingAgent: new (studio: Studio, query: FakeAgentSdk['query']) => { reply(text: string): Promise<string>; chat: { memberId?: string } } }).SdkBookingAgent(studio, sdk.query)
+  await agent.reply("I'm Sam Lee")
+  const [two, one, both, neither, booked, byEmail] = sdk.calls[0].results
+  assert.equal(two.isError, false)
+  assert.equal(two.text, "Two members are named Sam Lee. Ask for the member's email.")
+  assert.equal(one.text, "One member is named Ana Ruiz. Ask for their email to confirm it's them.")
+  for (const r of [two, one]) assert.ok(!/m-\d|@/.test(r.text), 'A lookup by name gave away a member id or an email.')
+  assert.deepEqual([both.isError, neither.isError], [true, true], 'find_member took both an email and a name, or neither.')
+  assert.match(both.text, /^Wrong input: send find_member exactly one of email or name\.\nTry again: yes\.$/)
+  assert.match(neither.text, /^Wrong input: send find_member exactly one of email or name\./)
+  assert.equal(booked.isError, true, 'A name set the chat\'s member: a booking went through before any email.')
+  assert.match(booked.text, /^Not allowed: No member has been found/)
+  assert.equal(byEmail.isError, false)
+  assert.equal(agent.chat.memberId, 'm-105', 'The second Sam Lee, found by email, is not the chat\'s member.')
+  assert.equal(studio.member('m-104')!.name, 'Sam Lee')
+  sdk.done()
+})
