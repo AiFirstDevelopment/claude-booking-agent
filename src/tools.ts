@@ -333,12 +333,18 @@ export function handOff(studio: Studio, chat: Chat, reason: string, ticket: Tick
   return true
 }
 
-/** What a lookup by name says: how many members have the name, and to ask for the email. Never an id or an email. */
+/**
+ * What a lookup by name says. Never an id or an email. Step 22's test fixes the words for one member and for two, so
+ * those still give the count; every other count, none included, gets the same words, so a name nobody has looks like
+ * a name many have, and the lookup doesn't say who isn't a member (the fixes after step 22).
+ */
+export const NAME_NOT_ENOUGH = "A name doesn't say who a member is. Ask for the member's email."
+
 function namedCount(studio: Studio, name: string) {
   const count = studio.membersNamed(name)
-  if (count === 0) return `No member is named ${name}. Ask for the member's email.`
+  if (count !== 1 && count !== 2) return NAME_NOT_ENOUGH
   if (count === 1) return `One member is named ${name}. Ask for their email to confirm it's them.`
-  return `${count === 2 ? 'Two' : count} members are named ${name}. Ask for the member's email.`
+  return `Two members are named ${name}. Ask for the member's email.`
 }
 
 /** Each tool's inputs for the Claude Agent SDK, which takes them as Zod fields: the same fields as the schemas above. */

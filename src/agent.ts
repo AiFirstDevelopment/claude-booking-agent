@@ -111,6 +111,12 @@ export const systemPrompt = (studio: Studio, { prompt = 'guided' }: { prompt?: P
     'You help members find, book and cancel classes. Be brief and friendly.',
     'When you need several lookups that do not depend on each other, ask for them all at once.',
     `Today is ${studio.today}, and the time now is ${studio.time}.`,
+    ...guidance(prompt),
+  ].join('\n')
+
+/** Step 22's rules and, guided, their worked examples, as lines of a system prompt: the single agent's and the team's. */
+const guidance = (prompt: PromptKind) =>
+  [
     ...(prompt === 'plain' ? [] : ['', 'Rules for four choices:', ...HANDOFF_RULES.map((rule) => `- ${rule}`)]),
     ...(prompt === 'guided'
       ? [
@@ -130,7 +136,7 @@ export const systemPrompt = (studio: Studio, { prompt = 'guided' }: { prompt?: P
           '</examples>',
         ]
       : []),
-  ].join('\n')
+  ]
 
 /** The ticket for a chat the code hands to the front desk itself, at a limit or a refusal (step 21). */
 const limitTicket = (chat: Chat, reason: string) => ({
@@ -430,6 +436,8 @@ export class SdkBookingAgent {
     } else {
       this.session = undefined // The chat's first message edited: a new session.
     }
+    // Either way a new session, whose total_cost_usd starts again from zero: the edited reply's cost is all of it.
+    this.sessionCostUsd = 0
     return this.reply(text)
   }
 
@@ -483,7 +491,7 @@ const clock = (studio: Studio) => `Today is ${studio.today}, and the time now is
  * The coordinator's system prompt: it talks to the member, and hands each job to a subagent, which sees only the task
  * it is given.
  */
-export const coordinatorPrompt = (studio: Studio) =>
+export const coordinatorPrompt = (studio: Studio, { prompt = 'guided' }: { prompt?: PromptKind } = {}) =>
   [
     'You are the booking assistant of Juniper Street Studio, a fitness studio.',
     'You help members find, book and cancel classes. Be brief and friendly.',
@@ -496,6 +504,10 @@ export const coordinatorPrompt = (studio: Studio) =>
     "class type to search; the member's email, the class or booking ids, and what the member asked for and confirmed.",
     'Answer from the chat so far when you can, without a helper. Start a helper only for work the chat has not done,',
     "and never to check another helper's work. When two jobs don't depend on each other, start both at once.",
+    // The fixes after step 22: the team gets the single agent's rules and examples. Where they say a studio tool is
+    // called, a helper calls it, with the task naming what the member confirmed.
+    ...(prompt === 'plain' ? [] : ['', 'Where a rule or example below calls find_member, book_class or cancel_booking, give that job to a helper.']),
+    ...guidance(prompt),
   ].join('\n')
 
 /**
@@ -552,7 +564,7 @@ export class CoordinatorAgent extends SdkBookingAgent {
   protected override options(): Options {
     return {
       ...super.options(),
-      systemPrompt: coordinatorPrompt(this.studio),
+      systemPrompt: coordinatorPrompt(this.studio, { prompt: this.prompt }),
       // The coordinator's only built-in tool starts subagents.
       tools: ['Agent'],
       agents: studioAgents(this.studio),

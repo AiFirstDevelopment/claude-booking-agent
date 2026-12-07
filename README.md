@@ -252,7 +252,9 @@ nothing undoes what the studio did. The `uuid` the agent forks at is the one on 
 the reply before, which is the uuid Claude Code stores for it in the session file.
 
 Session files are local to the computer that wrote them. On more than one machine, the SDK's `sessionStore` option
-mirrors them to storage you choose. The website of step 18 doesn't save or edit chats.
+mirrors them to storage you choose. The website of step 18 doesn't save or edit chats. Edit stays terminal-only: an
+edit puts the chat's member back to who it was before the edited message, which on the terminal is the one person at
+the keyboard, and on a website, where anyone can type, would be a second way to change who the chat is with.
 
 `npm run eval` has two cases for it: `resume-after-restart` (book, restart, cancel: the restored chat must know the
 member and the booking) and `edit-last-message` (the first message edited into a booking; the original session must not
@@ -321,7 +323,9 @@ Measured on step 21's code (`evals/2026-12-07T0017-step-21-...`), seventeen case
 and every ticket a case expects was right (12 of 12). No `hand_off` call was refused in those runs, so the checks were
 never needed there; the test shows them. The three failures are `late-cancel`: with the categories in its description,
 Claude handed the late cancellation to the front desk itself, with the right ticket (`late_cancellation`, `m-101`,
-`b-1`), before trying `cancel_booking`, and the case still looks for the reason the code writes.
+`b-1`), before trying `cancel_booking`, and the case still looks for the reason the code writes. The case now
+accepts that ticket too (see "Fixes after step 22"): rescored from the tickets those runs recorded, all three pass,
+51 of 51.
 
 ## Rules and worked examples in the prompt
 
@@ -342,7 +346,7 @@ in the examples; the prompt doesn't ask Claude to write its own out in the reply
 
 `find_member` takes a `name` as well as an `email` (exactly one, checked in code; both optional in the schema, so the
 calls with an email alone stay valid). Given a name it says only how many members have it ("Two members are named
-Sam Lee. Ask for the member's email."), never an id, an email or a booking, and it never sets the chat's member: on the
+Sam Lee. Ask for the member's email."; any count but one or two gets other words since the fixes after step 22), never an id, an email or a booking, and it never sets the chat's member: on the
 website anyone can type any name. The seed has two members named Sam Lee (`m-104`, `m-105`) so the case can happen.
 
 `npm run eval -- --prompt plain|rules|guided` runs the same cases on the same code with step 1's prompt, the rules
@@ -356,7 +360,38 @@ Measured on step 22's code, the six cases five times each (`evals/2026-12-07T001
 up before handing off); the rules alone passed 30 of 30, and the rules with the examples 30 of 30. On these cases the
 rules made the difference and the examples added nothing measurable. The other seventeen cases under the guided prompt
 (`evals/2026-12-07T0020-...-single-guided.md`) passed 48 of 51, the same as step 21's run, with the same three
-`late-cancel` chats.
+`late-cancel` chats; each had the right ticket, so rescored as the case now scores it, 51 of 51.
+
+## Fixes after step 22
+
+A check of steps 19 to 22 on a fresh clone found five faults, fixed in one commit after step 23, each with a test
+that fails without its fix:
+
+- An edit's reply cost $0.000. A forked session's `total_cost_usd` starts again from zero, and `edit()` kept the
+  original session's total to subtract from it. It now starts the count again for the fork. The eval summed only a
+  chat's last result, so a chat with an edit left out the session the edit replaced; it now adds up every session's
+  last total.
+- `late-cancel` failed chats that were right. When Claude hands the late cancellation to the front desk itself, with
+  the right ticket (`late_cancellation`, `m-101`, `b-1`), the code's own hand-off never happens, and the case looked
+  only for the code's words. It now also accepts that ticket (`orTicket` on the case). Run again on this code
+  (`evals/2026-12-07T0034-...-single-guided.md`, 7 December 2026): `late-cancel` passed 3 of 3, and `edit-last-message`
+  3 of 3 at $0.020 a chat (its first message is edited, so a new session rather than a fork; the cost is now the sum
+of both sessions); the six cost $0.12.
+- `Studio.bookClass` booked a class that had started: at 09:00, a member was booked into the 07:00 yoga (the one
+  failure of step 19's single-agent run). The studio now refuses it: "Refused by the studio: The class
+  c-2026-12-07-0700 started at 07:00 on 2026-12-07, so it can't be booked. Trying again will not change this." and
+  "Try again: no.".
+- The name lookup said who is a member: "One member is named Ana Ruiz." tells anyone on the website that Ana Ruiz is
+  a member. Step 22's test fixes the words for a name one member has and for a name two have, so those stay; every
+  other count, none included, now gets the same words, "A name doesn't say who a member is. Ask for the member's
+  email.", so a name nobody has can't be told apart from a name three have. Making all four the same would mean
+  changing step 22's test. Even so, a name one member has still gets its own words, so the lookup still says who is a
+  member.
+- The team had none of step 22's rules or examples; in the fresh-clone check its coordinator also booked without
+  asking for a Yes. `coordinatorPrompt` now holds the same rules and examples as the single agent (with `--prompt`, the
+  same choice), and says that where they call `find_member`, `book_class` or `cancel_booking`, a helper does it. None
+  of those rules is about confirming a booking, so this gives the team the single agent's rules, not a new one, and
+  the team was not run again on it: its numbers above were measured on step 19's code.
 
 ## Claude Code on this repository
 

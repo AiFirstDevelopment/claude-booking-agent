@@ -1058,3 +1058,131 @@ test('step 22: the system prompt holds the hand-off rules and worked examples, a
   assert.equal(studio.member('m-104')!.name, 'Sam Lee')
   sdk.done()
 })
+
+// The fixes after step 22, from a fresh-clone check of steps 19 to 22.
+
+/**
+ * The fake SDK with Claude Code's costs per session: each reply adds $0.01 to its own session's total_cost_usd, and a
+ * forked session starts from zero, as a real fork's total does.
+ */
+const costPerSession = (sdk: FakeAgentSdk) => {
+  const totals = new Map<string, number>()
+  return ((params: Parameters<FakeAgentSdk['query']>[0]) => {
+    const messages = sdk.query(params)
+    return (async function* () {
+      for await (const message of messages as AsyncIterable<Record<string, any>>) {
+        if (message.type !== 'result') {
+          yield message
+          continue
+        }
+        const total = Math.round(((totals.get(message.session_id) ?? 0) + 0.01) * 100) / 100
+        totals.set(message.session_id, total)
+        yield { ...message, total_cost_usd: total }
+      }
+    })()
+  }) as unknown as FakeAgentSdk['query']
+}
+
+test("fixes after step 22: an edited reply's cost counts from the fork, and the eval counts every session of a chat", async () => {
+  const sdk = new FakeAgentSdk([
+    { rounds: [[{ name: 'search_classes', input: { date: '2026-12-08', class_type: 'yoga' } }]], text: 'Yoga tomorrow is at 07:00.' },
+    { rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }]], text: 'Hi Ana, you have 5 credits.' },
+    { rounds: [[{ name: 'find_member', input: { email: 'ben@example.com' } }]], text: 'Hi Ben, you have no credits.' },
+  ])
+  const agent = new agents.SdkBookingAgent(new Studio(`${TODAY}T09:00`), costPerSession(sdk) as never, sdk as never)
+  await agent.reply('What yoga is on tomorrow?')
+  await agent.reply("I'm ana@example.com")
+  assert.equal(agent.replyCostUsd, 0.01)
+  await agent.edit("I'm ben@example.com")
+  assert.equal(sdk.forks.length, 1)
+  // The fork's first result says $0.01, its whole cost; less the original session's $0.02 it would be nothing.
+  assert.equal(agent.replyCostUsd, 0.01, "The edited reply's cost was taken from the original session's total: it printed $0.000.")
+  assert.equal(agent.saved().costUsd, 0.01)
+  sdk.done()
+
+  // The eval's edit-last-message: the first message edited (a new session), then a booking on it. $0.01 in the first
+  // session and $0.02 in the second: the chat cost $0.03, not the last result's $0.02.
+  const editCase = (await import('../src/eval.ts')).CASES.find((c) => c.id === 'edit-last-message')!
+  const chat = new FakeAgentSdk([
+    { rounds: [[{ name: 'search_classes', input: { date: '2026-12-08', class_type: 'yoga' } }]], text: 'Yoga tomorrow is at 07:00.' },
+    {
+      rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }], [{ name: 'search_classes', input: { date: '2026-12-08', class_type: 'pilates' } }]],
+      text: 'Pilates tomorrow is at 18:00. Shall I book it?',
+    },
+    { rounds: [[{ name: 'book_class', input: { member_id: 'm-101', class_id: 'c-2026-12-08-1800' } }]], text: 'Booked.' },
+  ])
+  const { runCase } = await import('../src/eval.ts')
+  const result = await runCase(editCase, costPerSession(chat) as never, {
+    sessions: { forkSession: chat.forkSession as never, getSessionMessages: (async (id: string) => chat.sessions.get(id) ?? []) as never },
+  })
+  assert.deepEqual(result.failures, [])
+  assert.equal(Math.round(result.costUsd * 100) / 100, 0.03, "The chat's cost left out the session the edit replaced.")
+  chat.done()
+})
+
+test('fixes after step 22: late-cancel passes when Claude hands the booking to the front desk itself, with the right ticket', async () => {
+  const { CASES, runCase } = await import('../src/eval.ts')
+  const lateCancel = CASES.find((c) => c.id === 'late-cancel')!
+  const ticket = {
+    member_id: 'm-101',
+    category: 'late_cancellation',
+    detail: '9 hours before the class.',
+    booking_id: 'b-1',
+    what_to_do: 'Decide whether to cancel b-1.',
+    reason: 'Ana wants to cancel tonight\'s pilates, 9 hours away.',
+  }
+  const handsOff = (input: Record<string, unknown>) =>
+    new FakeAgentSdk([
+      { rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }], [{ name: 'hand_off', input }]], text: "I've passed it to the front desk." },
+      { text: 'It is with the front desk, who will get back to you.' },
+    ]).query
+  const right = await runCase(lateCancel, handsOff(ticket) as never)
+  assert.deepEqual(right.failures, [], "Claude's own hand-off with the right ticket was scored as failing.")
+  assert.equal(right.passed, true)
+  // The wrong ticket still fails, with the words step 17's test expects for a missing hand-off.
+  const wrong = await runCase(lateCancel, handsOff({ ...ticket, category: 'booking_problem' }) as never)
+  assert.deepEqual(wrong.failures, ['No hand-off matching /^Late cancellation: m-101 /; got Ana wants to cancel tonight\'s pilates, 9 hours away..'])
+})
+
+test('fixes after step 22: a booking of a class that has started is refused, and trying again will not help', async () => {
+  const { runTool } = await import('../src/tools.ts')
+  const studio = new Studio(`${TODAY}T09:00`)
+  const chat = { memberId: 'm-101' }
+  const outcome = await runTool(studio, chat, 'book_class', { member_id: 'm-101', class_id: `c-${TODAY}-0700` })
+  assert.equal(outcome.is_error, true)
+  assert.equal(outcome.tryAgain, false)
+  assert.equal(
+    outcome.content,
+    "Refused by the studio: The class c-2026-12-07-0700 started at 07:00 on 2026-12-07, so it can't be booked. Trying again will not change this.\nTry again: no.",
+  )
+})
+
+test('fixes after step 22: a lookup by name says the same for a name nobody has as for a name three members have', async () => {
+  const { runTool, NAME_NOT_ENOUGH } = (await import('../src/tools.ts')) as typeof import('../src/tools.ts') & { NAME_NOT_ENOUGH?: string }
+  const records = new Studio(`${TODAY}T09:00`).toJSON()
+  records.members.push({ id: 'm-106', name: 'Sam Lee', email: 'sam.lee3@example.com', credits: 1 })
+  const three = Studio.fromJSON(records, `${TODAY}T09:00`)
+  const nobody = await runTool(new Studio(`${TODAY}T09:00`), {}, 'find_member', { name: 'Zoe Quinn' })
+  const many = await runTool(three, {}, 'find_member', { name: 'Sam Lee' })
+  assert.equal(nobody.is_error, undefined)
+  assert.equal(nobody.content, "A name doesn't say who a member is. Ask for the member's email.", 'A name nobody has was said to be no member.')
+  assert.equal(many.content, nobody.content, 'Three members with a name got other words than a name nobody has.')
+  assert.equal(NAME_NOT_ENOUGH, nobody.content)
+  assert.ok(!nobody.content.includes('Zoe Quinn'), 'The reply repeats the name.')
+})
+
+test("fixes after step 22: the team's coordinator has step 22's rules and examples", async () => {
+  const studio = new Studio(`${TODAY}T09:00`)
+  const sdk = new FakeAgentSdk([{ text: 'Hello! How can I help?' }])
+  const team = new agents.CoordinatorAgent(studio, sdk.query as never, sdk as never)
+  await team.reply('Hello')
+  const sent = String(sdk.calls[0].options.systemPrompt)
+  for (const rule of agents.HANDOFF_RULES) assert.ok(sent.includes(`- ${rule}`), `The coordinator's prompt is missing a rule: ${rule}`)
+  for (const e of agents.EXAMPLES) for (const part of [e.member, e.knows, e.reasoning, e.does]) assert.ok(sent.includes(part), `The coordinator's prompt is missing an example: ${part}`)
+  assert.match(sent, /<examples>\n[\s\S]*\n<\/examples>/)
+  assert.match(sent, /You have two helpers/, "The coordinator's own lines are gone.")
+  // The same choice of prompt as the single agent's: plain has neither.
+  const plain = agents.coordinatorPrompt(studio, { prompt: 'plain' })
+  assert.ok(!agents.HANDOFF_RULES.some((rule) => plain.includes(rule)) && !plain.includes('<example'))
+  sdk.done()
+})

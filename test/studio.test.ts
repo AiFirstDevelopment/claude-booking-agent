@@ -29,3 +29,15 @@ test('the studio refuses what it cannot do', () => {
   studio.available = false
   assert.throws(() => studio.findMember('ana@example.com'), StudioUnavailableError)
 })
+
+test('fixes after step 22: a class that has started is not booked', () => {
+  const studio = new Studio(`${TODAY}T09:00`)
+  // Today's 07:00 yoga started two hours ago: refused, and no credit spent.
+  assert.throws(() => studio.bookClass('m-101', `c-${TODAY}-0700`), (error: Error) => error instanceof StudioError && /started at 07:00 on 2026-12-07, so it can't be booked/.test(error.message))
+  // A class starting this minute has started too.
+  assert.throws(() => new Studio(`${TODAY}T07:00`).bookClass('m-101', `c-${TODAY}-0700`), StudioError)
+  assert.equal(studio.member('m-101')!.credits, 5)
+  assert.deepEqual(studio.bookingsFor('m-101'), [])
+  // Today's 12:00 spin, three hours away, is booked as before.
+  assert.equal(studio.bookClass('m-101', `c-${TODAY}-1200`).classId, `c-${TODAY}-1200`)
+})

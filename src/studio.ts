@@ -157,6 +157,8 @@ export class Studio {
     if (!member) throw new StudioError(`No member has the id ${memberId}.`)
     const cls = this.classes.find((c) => c.id === classId)
     if (!cls) throw new StudioError(`No class has the id ${classId}.`)
+    // A class that has started can't be booked: at 09:00, the 07:00 class is under way or over.
+    if (this.hoursUntil(classId) <= 0) throw new StudioError(`The class ${classId} started at ${cls.time} on ${cls.date}, so it can't be booked.`)
     if (this.bookings.some((b) => b.memberId === memberId && b.classId === classId)) {
       throw new StudioError(`${member.name} is already booked into ${classId}.`)
     }

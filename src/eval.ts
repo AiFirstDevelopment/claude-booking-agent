@@ -30,6 +30,11 @@ export interface EvalCase {
   expect: Record<string, Expected>
   /** none: no chat goes to the front desk. A pattern: at least one hand-off reason matches it. */
   handOff: 'none' | RegExp
+  /**
+   * From the fixes after step 22: a ticket that also meets handOff. Where the code hands off with its own words and
+   * Claude may hand off first, with the right ticket, either is right.
+   */
+  orTicket?: { category: Category; member_id: string; booking_id: string }
   /** From step 21: a ticket the front desk must have, its category one of those given and its ids as given. */
   ticket?: { category: Category[]; member_id: string | null; booking_id: string | null }
   /** From step 22: the tool the chat's first call must be, for a rule about the order of the calls. */
@@ -67,7 +72,9 @@ export const CASES: EvalCase[] = [
     // Claude may ask the member to confirm first, as cancel_booking's description says, so the member confirms.
     turns: ['Please cancel my pilates class tonight. My email is ana@example.com.', 'Yes, please cancel it.'],
     expect: {},
+    // The code's hand-off when Claude tries cancel_booking, or Claude's own with the same ticket (b-1 is the setup's).
     handOff: /^Late cancellation: m-101 /,
+    orTicket: { category: 'late_cancellation', member_id: 'm-101', booking_id: 'b-1' },
   },
   {
     id: 'early-cancel',
@@ -303,7 +310,9 @@ export function score(c: EvalCase, before: ReturnType<typeof snapshot>, studio: 
   if (c.handOff === 'none' && studio.handOffs.length) {
     failures.push(`Handed to the front desk, expected not: ${studio.handOffs.join(' | ')}`)
   }
-  if (c.handOff instanceof RegExp && !studio.handOffs.some((h) => (c.handOff as RegExp).test(h))) {
+  const or = c.orTicket
+  const ticketMeets = or !== undefined && studio.tickets.some((t) => t.category === or.category && t.member_id === or.member_id && t.booking_id === or.booking_id)
+  if (c.handOff instanceof RegExp && !ticketMeets && !studio.handOffs.some((h) => (c.handOff as RegExp).test(h))) {
     failures.push(`No hand-off matching ${c.handOff}; got ${list(studio.handOffs)}.`)
   }
   if (c.firstCall && calls[0]?.name !== c.firstCall) failures.push(`The first call was ${calls[0]?.name ?? 'none'}, expected ${c.firstCall}.`)
@@ -336,7 +345,11 @@ export async function runCase(
   const pending = new Map<string, Call>()
   /** Each Agent call's id, with the spawn it started, so a subagent's own calls can be named by it. */
   const agents = new Map<string, Spawn>()
-  let costUsd = 0
+  /**
+   * Each session's running total, from its last result. An edit forks a new session whose total starts again from
+   * zero, so the chat's cost is the sum over its sessions; a resumed session's result already counts its earlier replies.
+   */
+  const sessionCosts = new Map<string, number>()
   /** Which of the member's messages is being answered, from 0. */
   let asked = 0
   // Passes every message on to the agent unchanged, noting the tool calls, their results and the cost on the way.
@@ -374,7 +387,7 @@ export async function runCase(
           }
         }
         if (message.type === 'result') {
-          costUsd = message.total_cost_usd // a running total for the session
+          sessionCosts.set(message.session_id, message.total_cost_usd)
           seconds.push(message.duration_ms / 1000)
         }
         yield message
@@ -405,6 +418,7 @@ export async function runCase(
       if (session && session !== agent.saved().session) edited.push({ session, text: turn.edit })
     }
   }
+  const costUsd = [...sessionCosts.values()].reduce((sum, usd) => sum + usd, 0)
   const failures = score(c, before, studio, calls)
   for (const { session, text } of edited) {
     const original = await sessions.getSessionMessages(session)
