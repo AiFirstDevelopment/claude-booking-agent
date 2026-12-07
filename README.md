@@ -432,6 +432,38 @@ frontmatter that is missing, has no `paths` or isn't valid YAML makes Claude Cod
 the test parses it. Each rule file stays under 30 lines. See Anthropic's docs on
 [path-specific rules](https://code.claude.com/docs/en/memory).
 
+## Skills for the developers
+
+From step 25 the repository has two skills in `.claude/skills/`, each a folder with a `SKILL.md`: YAML frontmatter,
+then the instructions Claude Code follows when the skill runs. Type `/` in a session to see them.
+
+- `/add-studio-tool [tool-name] [what it does]` adds a tool to the studio in the four places a tool lives: its
+  definition in `tools`, its case in `run`, its Zod fields in `fields` (all in `src/tools.ts`) and a test that sees
+  its refusal; it keeps the tool rules and finishes with `npm test` green. `disable-model-invocation: true`: it edits
+  files, so only a person starts it, and Claude never starts it by itself mid-task. `allowed-tools: Read Edit
+  Bash(npm test)` pre-approves those while it runs, so you aren't asked for each; it limits nothing, and Claude can
+  still call other tools under your permission settings. `disallowed-tools: WebFetch WebSearch` is the field that
+  limits: those tools are taken away while the skill is active.
+- `/where-is-the-rule [the rule in words]`, for example `/where-is-the-rule late cancellations`, finds where a rule is
+  enforced under `src/` (in code, a hook, a tool's description or a prompt) and returns a table of file, line and
+  kind. `context: fork` with `agent: Explore` runs it in a subagent with a context of its own, so the files it reads
+  stay out of your session and only the table comes back; `background: false` makes the session wait for that table
+  in the same turn, where a forked skill would otherwise run in the background. Explore starts without `CLAUDE.md`,
+  so the skill's own instructions say everything it needs.
+
+A file in `.claude/commands/` would work too (commands are now skills, and those files keep working); this
+repository uses skills because a skill is a folder that can keep more files beside its instructions, and a skill
+wins over a command of the same name. A skill of your own with the same name in
+`~/.claude/skills/` wins over the project's, so give a personal variant another name. Unlike `CLAUDE.md`, which loads
+in every session, a skill's instructions load only when it runs.
+
+`npm test` checks that each `SKILL.md` parses and has a `description`, that every `allowed-tools` and
+`disallowed-tools` entry is a Claude Code tool or a `Bash(...)` pattern, that `add-studio-tool` keeps
+`disable-model-invocation: true` and `where-is-the-rule` keeps `context: fork`, `agent: Explore` and
+`background: false`, and that every file a skill names exists, so a file renamed later fails the test with its name.
+See Anthropic's docs on [skills](https://code.claude.com/docs/en/skills) and
+[subagents](https://code.claude.com/docs/en/sub-agents).
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -448,6 +480,9 @@ A step that adds a test file also adds it to `npm test` in `package.json` (step 
 `package.json` with the tests: `git checkout step-23 -- test package.json`.
 Step 24 adds dev dependencies (`picomatch` and `yaml`, for its test), so take the lock file too and install them; take `src` as well, for the fixes after step 22 that came after `step-23`:
 `git checkout step-24 -- test src package.json package-lock.json && npm ci`.
+Step 25 changes no code: take its tests (`git checkout step-25 -- test src package.json package-lock.json`), write the
+two skills in `.claude/skills/`, and compare with `git add .claude && git diff --cached step-25 -- .claude`, which
+prints nothing when your skills match the step's.
 
 After your change:
 
@@ -492,6 +527,7 @@ returns to the finished agent.
 | 22 | Rules and worked examples in the prompt: four hand-off rules and worked examples of them in the system prompt, `find_member` by name giving only a count, and the eval run with the plain prompt, the rules alone, and both | [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices), [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) |
 | 23 | Instructions the whole team gets: a project `CLAUDE.md` with the commands and the rules a change must keep, the testing notes imported with `@docs/testing.md`, `CLAUDE.local.md` kept out of git, and a test that the members' agent still reads none of it | [Memory](https://code.claude.com/docs/en/memory) |
 | 24 | Rules that load with their files: the test and tool conventions moved out of `CLAUDE.md` into `.claude/rules/tests.md` and `.claude/rules/tools.md`, each with `paths` globs, and a test that every glob matches a file and every frontmatter parses | [Memory: path-specific rules](https://code.claude.com/docs/en/memory) |
+| 25 | Skills for the developers: `/add-studio-tool`, the four places a new tool goes and its rules, started only by a person; `/where-is-the-rule`, which finds where a rule is enforced in a forked Explore subagent and returns only a table; and a test that both parse with the fields they need and every file they name exists | [Skills](https://code.claude.com/docs/en/skills), [Subagents](https://code.claude.com/docs/en/sub-agents) |
 
 ## License
 

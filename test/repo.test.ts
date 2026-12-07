@@ -211,3 +211,158 @@ test('step 24: CLAUDE.md no longer holds the test or tool conventions, and names
   }
   assert.match(text, /\.claude\/rules\//, 'CLAUDE.md does not say where the conventions went.')
 })
+
+// Step 25: skills for the developers. A folder in .claude/skills/ with a SKILL.md is a skill Claude Code offers as
+// /<name>. These tests check what makes a skill go wrong without a word: a frontmatter that doesn't parse or has no
+// description, an editing skill Claude may start by itself, a forked skill that answers after the developer has moved
+// on, a tool name Claude Code doesn't know, and a file the skill points at that has moved.
+const SKILLS_DIR = join(ROOT, '.claude', 'skills')
+
+/** Claude Code's built-in tools, by the names its tools reference gives them (read 2026-12-06). */
+const CLAUDE_CODE_TOOLS = [
+  'Agent', 'AskUserQuestion', 'Bash', 'Edit', 'EnterPlanMode', 'ExitPlanMode', 'Glob', 'Grep', 'LSP', 'Monitor',
+  'NotebookEdit', 'PowerShell', 'Read', 'Skill', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskOutput', 'TaskStop',
+  'TaskUpdate', 'TodoWrite', 'ToolSearch', 'WebFetch', 'WebSearch', 'Write',
+]
+
+/** The skills, as folder names, each with a SKILL.md. */
+function skillNames(): string[] {
+  if (!existsSync(SKILLS_DIR)) return []
+  return readdirSync(SKILLS_DIR, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && existsSync(join(SKILLS_DIR, e.name, 'SKILL.md')))
+    .map((e) => e.name)
+    .sort()
+}
+
+interface Skill {
+  data?: Record<string, unknown>
+  body: string
+  error?: string
+}
+
+/** A SKILL.md, read as Claude Code reads it: YAML between --- markers at the very top, then the instructions. */
+function parseSkill(text: string): Skill {
+  const match = text.match(/^---\r?\n((?:.*\r?\n)*?)---[ \t]*(?:\r?\n|$)/)
+  if (!match) return { body: text, error: 'has no frontmatter' }
+  const body = text.slice(match[0].length)
+  let data: unknown
+  try {
+    data = parseYaml(match[1])
+  } catch (error) {
+    return { body, error: `has frontmatter that is not valid YAML (${(error as Error).message.split('\n')[0]})` }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { body, error: 'has empty frontmatter' }
+  const { description } = data as { description?: unknown }
+  if (typeof description !== 'string' || !description.trim()) {
+    return { body, data: data as Record<string, unknown>, error: 'has no description, so Claude Code can only guess what it is for' }
+  }
+  return { body, data: data as Record<string, unknown> }
+}
+
+const readSkill = (name: string) => parseSkill(readFileSync(join(SKILLS_DIR, name, 'SKILL.md'), 'utf8'))
+
+/** A tools field's entries: a YAML list, or one string separated by spaces or commas outside parentheses. */
+function toolEntries(value: unknown): string[] {
+  if (value === undefined) return []
+  if (Array.isArray(value)) return value.map(String)
+  return (String(value).match(/[^\s,(]+(?:\([^)]*\))?/g) ?? []).map((e) => e.trim()).filter(Boolean)
+}
+
+/** Whether an entry names a Claude Code tool, or a Bash(...) command pattern. */
+const isToolEntry = (entry: string) =>
+  CLAUDE_CODE_TOOLS.includes(entry) || /^Bash\([^()]+\)$/.test(entry)
+
+/** The files a skill's instructions name in code spans: anything with a folder and a file extension. */
+const namedFiles = (body: string) =>
+  [...new Set([...body.matchAll(/`([\w.\-]+(?:\/[\w.\-]+)+\.[a-z]+)`/g)].map((m) => m[1]))]
+
+test('step 25: the skills are in .claude/skills/, add-studio-tool and where-is-the-rule', () => {
+  assert.deepEqual(skillNames(), ['add-studio-tool', 'where-is-the-rule'])
+})
+
+test('step 25: every SKILL.md has frontmatter that parses, with a description and its folder as its name', () => {
+  for (const name of skillNames()) {
+    const { data, error } = readSkill(name)
+    assert.equal(error, undefined, `.claude/skills/${name}/SKILL.md ${error}.`)
+    assert.ok(data!.name === undefined || data!.name === name, `.claude/skills/${name}/SKILL.md is named ${data!.name}, not ${name}.`)
+  }
+})
+
+test('step 25: every allowed-tools and disallowed-tools entry is a Claude Code tool or a Bash(...) pattern', () => {
+  for (const name of skillNames()) {
+    const { data = {} } = readSkill(name)
+    for (const field of ['allowed-tools', 'disallowed-tools']) {
+      for (const entry of toolEntries(data[field])) {
+        assert.ok(isToolEntry(entry), `.claude/skills/${name}/SKILL.md: ${field} names "${entry}", which is not a Claude Code tool.`)
+      }
+    }
+  }
+})
+
+test('step 25: add-studio-tool starts only when a developer types it: disable-model-invocation is true', () => {
+  const { data = {} } = readSkill('add-studio-tool')
+  assert.equal(
+    data['disable-model-invocation'],
+    true,
+    'add-studio-tool has no disable-model-invocation: true, so Claude may start it by itself and edit files mid-task.',
+  )
+})
+
+test('step 25: add-studio-tool pre-approves Read, Edit and npm test, takes web tools away, and hints its arguments', () => {
+  const { data = {}, body } = readSkill('add-studio-tool')
+  assert.deepEqual(toolEntries(data['allowed-tools']), ['Read', 'Edit', 'Bash(npm test)'])
+  assert.deepEqual(toolEntries(data['disallowed-tools']), ['WebFetch', 'WebSearch'])
+  assert.equal(data['argument-hint'], '[tool-name] [what it does]')
+  assert.match(body, /\$ARGUMENTS/, "add-studio-tool's instructions don't use the developer's arguments.")
+  assert.match(body, /npm test/, 'add-studio-tool does not say to finish with npm test.')
+  for (const place of ['tools', 'run', 'fields', 'NotAllowedError', 'strict: true', 'additionalProperties: false']) {
+    assert.ok(body.includes(`\`${place}\``), `add-studio-tool does not name ${place}.`)
+  }
+})
+
+test('step 25: where-is-the-rule runs in a forked Explore subagent and waits for it: background is false', () => {
+  const { data = {}, body } = readSkill('where-is-the-rule')
+  assert.equal(data.context, 'fork', 'where-is-the-rule is not context: fork, so its reading fills the session.')
+  assert.equal(data.agent, 'Explore', 'where-is-the-rule does not run in the Explore agent.')
+  assert.equal(
+    data.background,
+    false,
+    'where-is-the-rule has no background: false, so its table arrives later, after the developer has moved on.',
+  )
+  assert.equal(data['argument-hint'], '[the rule in words]')
+  assert.match(body, /\$ARGUMENTS/, "where-is-the-rule's instructions don't use the rule asked about.")
+  assert.match(body, /\| File \| Line \| Kind \|/, 'where-is-the-rule does not say what table to return.')
+})
+
+test('step 25: every file a skill names exists in the repository', () => {
+  for (const name of skillNames()) {
+    const files = namedFiles(readSkill(name).body)
+    assert.ok(files.length > 0, `.claude/skills/${name}/SKILL.md names no file.`)
+    for (const file of files) {
+      const target = resolve(ROOT, file)
+      assert.ok(
+        !relative(ROOT, target).startsWith('..') && existsSync(target) && statSync(target).isFile(),
+        `.claude/skills/${name}/SKILL.md names ${file}, but there is no such file: the skill sends Claude to code that has moved.`,
+      )
+    }
+  }
+  assert.ok(namedFiles(readSkill('add-studio-tool').body).includes('test/fake-agent-sdk.ts'))
+})
+
+test('step 25: the checks catch a broken skill', () => {
+  assert.equal(parseSkill('# No frontmatter\n').error, 'has no frontmatter')
+  assert.match(parseSkill('---\ndescription: a: b: c\n---\n').error ?? '', /not valid YAML/)
+  assert.match(parseSkill('---\nname: x\n---\nBody\n').error ?? '', /has no description/)
+  assert.equal(parseSkill('---\n---\n').error, 'has empty frontmatter')
+  const ok = parseSkill('---\ndescription: Does a thing.\nbackground: false\ndisable-model-invocation: true\n---\nBody\n')
+  assert.equal(ok.error, undefined)
+  assert.equal(ok.data!.background, false)
+  assert.equal(ok.data!['disable-model-invocation'], true)
+  assert.equal(parseSkill('---\ndescription: x\nbackground: "false"\n---\n').data!.background, 'false', 'A quoted "false" is a string.')
+  assert.deepEqual(toolEntries('Read Edit Bash(npm test)'), ['Read', 'Edit', 'Bash(npm test)'])
+  assert.deepEqual(toolEntries('Read, Bash(git add *)'), ['Read', 'Bash(git add *)'])
+  assert.deepEqual(toolEntries(['Read', 'Grep']), ['Read', 'Grep'])
+  assert.ok(isToolEntry('Bash(npm test)') && isToolEntry('Read'))
+  assert.ok(!isToolEntry('read') && !isToolEntry('Bahs(npm test)') && !isToolEntry('Bash(npm test') && isToolEntry('Bash'))
+  assert.deepEqual(namedFiles('See `src/tools.ts`, `run`, `Bash(npm test)` and `test/fake-claude.ts`.'), ['src/tools.ts', 'test/fake-claude.ts'])
+})
