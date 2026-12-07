@@ -1005,6 +1005,35 @@ other are recorded as two responses; that a claim whose source isn't in the week
 kind, or none) is printed unsourced; that the report opens with its summary, then its sections, the table with its
 sources; and that the table above is the committed runs, each re-checked in code with every cited source one an analyst gave. No earlier test changed.
 
+## Times from the door system
+
+The studio's door scanner records each check-in as a Unix time: seconds since 1970-01-01, in UTC. The bookings say
+`2026-12-01T18:00`, in the studio's own time. A third analyst, `door-analyst`, reads the check-ins to say who actually
+came in, with only its own read-only tool, `checkins_week` (the week file's `door`, `{ id, member_id, at }`). Left as the
+door writes them, `1796166000` and a class at `2026-12-01T18:00` look unrelated, and Claude would have to convert every
+time itself, each time it reads one. A rule the studio needs every time goes in code (step 8), so a `PostToolUse` hook
+on `checkins_week` rewrites each time before Claude sees it, with `updatedToolOutput`, the way step 16's hook trimmed a
+search ([Hooks in the SDK](https://code.claude.com/docs/en/agent-sdk/hooks): "To replace the tool's output before
+Claude sees it, set `updatedToolOutput`").
+
+- **The zone and the format.** `src/door.ts` turns each time into the studio's local time in the bookings' format,
+  `YYYY-MM-DDTHH:MM`, in `STUDIO_TZ` (`America/New_York`) through the zone's own rules, never a fixed offset: 18:00 is
+  23:00 UTC on 2026-12-01 and 22:00 UTC on 2026-03-09, the day after the clocks went forward.
+- **Inside the subagent.** `door-analyst` is a subagent, and the hook fires inside it with `agent_id` set; the step 35
+  hook keeps the tool its own, the coordinator's calls included.
+- **Only what Claude reads.** The hook rewrites a copy; the door's records, and what the tool itself returns, stay
+  Unix seconds.
+- **Never a guess.** A record whose time isn't a number (or is past any real date) is left out of what Claude sees and counted, `skipped` with its
+  id in `skipped_ids`, and no claim can cite it. The invented week's `d-112` is one.
+
+The coordinator sends `door-analyst` in the same response as the other two, and a claim can cite a check-in (kind
+`checkin`, its date the studio's date). No report was run for this step: the runs above are step 35's, with two analysts.
+
+`npm test` checks, on the fake SDK, that both times reach Claude as `18:00`, each in its own offset; that every
+check-in of the invented week reads as a scan up to 15 minutes before a class that day; that the hook rewrites the
+output inside `door-analyst`, which alone may call the tool; that the door's own records and the tool's own output
+are unchanged; and that a time that isn't a number is left out and counted. No earlier test changed.
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -1061,6 +1090,12 @@ Step 35 adds the weekly report: take its tests, the week and the runs, with the 
 (`ReportWeek`, `REPORT_TOOLS`, `reportHooks`, `FINDINGS_FORMAT`, `reportAgents`, `reportPrompt`, `MAX_REPORT_USD`,
 `ReportAgent`, `checkReport`, `renderReport`, `runsTable`, and the types `Report` and `ReportRun`) and
 `src/report-main.ts` until they pass.
+Step 36 adds the door's times: take its tests and the week with the door's records
+(`git checkout step-36 -- test evals/report/week-2026-11-30.json README.md`), then write `src/door.ts` (`STUDIO_TZ`,
+`studioTime`, `doorForClaude`, the types `DoorCheckIn`, `CheckInForClaude` and `DoorForClaude`) and, in
+`src/report.ts`, the week file's `door`, `checkinsWeek`, the `checkin` source kind, `checkins_week` in `REPORT_TOOLS`,
+`TOOL_OWNER` and the report's server, the `PostToolUse` hook in `reportHooks`, `doorAgent`, and `door-analyst` in the
+coordinator's prompt, agents, allowed tools and env until they pass.
 
 After your change:
 
@@ -1116,6 +1151,7 @@ returns to the finished agent.
 | 33 | The overnight sort: the day's tickets sorted for the morning shift as one Message Batch at half the price, one request a ticket with its id as `custom_id`, results matched by id, only server errors and expired requests sent again, a sample on the Messages API first, and when to submit so the morning can count on it | [Batch processing](https://platform.claude.com/docs/en/build-with-claude/batch-processing), [Pricing](https://platform.claude.com/docs/en/about-claude/pricing), [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) |
 | 34 | Is the overnight sort right? 120 tickets labelled before any sort, the sort scored in code with a row a category, its own confidence used to route tickets to a person only once checked against them, and a weekly read from every category | [Define success criteria and build evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests), [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) |
 | 35 | The owner's weekly report: a coordinator sends two analysts in one response, each with only its own read-only tool and told the goal, the format and its bounds; every claim comes back with its records, checked in code, the summary first and a section a topic | [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents), [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system), [Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations) |
+| 36 | Times from the door system: a third analyst reads the door's check-ins, and a `PostToolUse` hook turns each Unix time into the studio's time in the bookings' format before Claude sees it, daylight saving included; a time that isn't a number left out and counted | [Hooks in the SDK](https://code.claude.com/docs/en/agent-sdk/hooks), [Hooks reference](https://code.claude.com/docs/en/hooks) |
 
 ## License
 

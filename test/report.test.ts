@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
   checkReport,
+  doorAgent,
   FINDINGS_FORMAT,
   MAX_REPORT_USD,
   type Report,
@@ -19,7 +20,9 @@ import {
   reportPrompt,
   ReportWeek,
   runsTable,
+  type WeekFile,
 } from '../src/report.ts'
+import { type DoorCheckIn, doorForClaude, STUDIO_TZ } from '../src/door.ts'
 import { FakeAgentSdk, type FakeReply, type FakeSpawn } from './fake-agent-sdk.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -208,4 +211,117 @@ test("step 35: the README's table is the committed runs, each re-checked in code
   }
   const table = runsTable(runs)
   assert.ok(readFileSync(join(ROOT, 'README.md'), 'utf8').includes(table), `the README should hold the runs' table:\n${table}`)
+})
+
+// Step 36: times from the door system. The door keeps Unix seconds (UTC); a PostToolUse hook gives Claude the studio's
+// time in the bookings' format. 1796166000 is 2026-12-01 23:00 UTC (18:00 in New York, UTC-5); 1773093600 is
+// 2026-03-09 22:00 UTC (18:00 in New York, UTC-4: the day after the clocks went forward).
+const DEC_1_1800 = 1796166000
+const MAR_9_1800 = 1773093600
+
+const doorAnalyst = (over: Partial<FakeSpawn> = {}): FakeSpawn => ({
+  agent: 'door-analyst',
+  task: 'Find who actually came in, week of 2026-11-30.',
+  rounds: [[{ name: 'checkins_week', input: WEEK }]],
+  text: JSON.stringify({ findings: [] }),
+  ...over,
+})
+
+/** The committed week with the door's records replaced by the test's own. */
+const weekWithDoor = (door: DoorCheckIn[]) => new ReportWeek({ ...(JSON.parse(readFileSync(WEEK_FILE, 'utf8')) as WeekFile), door })
+
+/** Runs the door analyst on the fake against a week; what its tool call sent Claude, and the call itself. */
+async function doorRun(w: ReportWeek) {
+  const sdk = new FakeAgentSdk([{ rounds: [[bookingsAnalyst(), deskAnalyst(), doorAnalyst()]], text: JSON.stringify(REPORT) }])
+  await new ReportAgent(w, sdk.query as never).write()
+  sdk.done()
+  const call = sdk.calls[0].results.find((r) => r.name === 'checkins_week')!
+  return { call, seen: JSON.parse(call.text) }
+}
+
+test("step 36: every check-in time Claude sees is the studio's time in the bookings' format, daylight saving included", async () => {
+  const { call, seen } = await doorRun(
+    weekWithDoor([
+      { id: 'd-dec', member_id: 'm-101', at: DEC_1_1800 },
+      { id: 'd-mar', member_id: 'm-102', at: MAR_9_1800 },
+    ]),
+  )
+  assert.equal(call.rewritten, true, 'The PostToolUse hook did not rewrite the door tool\'s output.')
+  assert.equal(seen.time_zone, STUDIO_TZ)
+  assert.deepEqual(seen.checkins, [
+    { id: 'd-dec', member_id: 'm-101', at: '2026-12-01T18:00', date: '2026-12-01' },
+    { id: 'd-mar', member_id: 'm-102', at: '2026-03-09T18:00', date: '2026-03-09' },
+  ])
+  assert.ok(!/17960|17730/.test(call.text), 'A Unix time reached Claude.')
+})
+
+test("step 36: the door's times in the committed week each read as a scan just before a class, in the studio's time", async () => {
+  const w = week()
+  const { seen } = await doorRun(w)
+  const starts = new Set(w.bookingsWeek().classes.map((c) => `${c.date}T${c.time}`))
+  assert.equal(seen.checkins.length, w.file.door.length - 1)
+  for (const c of seen.checkins as { id: string; at: string }[]) {
+    assert.match(c.at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+    // Members scan in up to 15 minutes before a class: the next start on the hour must be a class that day.
+    const at = new Date(`${c.at}:00Z`)
+    const next = new Date(at.getTime() + 15 * 60_000)
+    const start = `${next.toISOString().slice(0, 13)}:00`
+    assert.ok(starts.has(start), `${c.id} at ${c.at} is before no class: is the time in the studio's zone?`)
+    assert.ok(Number(c.at.slice(14)) >= 45, `${c.id} at ${c.at} is after a class started, not before one.`)
+  }
+  // A check-in is cited by the studio's date, as Claude reads it.
+  assert.equal(w.sources().get('checkin:d-001'), (seen.checkins as { id: string; date: string }[]).find((c) => c.id === 'd-001')!.date)
+})
+
+test('step 36: the hook runs inside the door analyst (agent_id set), and the door tool is its alone', async () => {
+  const options = new ReportAgent(week()).options()
+  assert.deepEqual(options.agents?.['door-analyst'].tools, [REPORT_TOOLS.door])
+  assert.ok(options.allowedTools?.includes(REPORT_TOOLS.door))
+  assert.equal(options.env?.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, '3')
+  assert.deepEqual(Object.keys(doorAgent(week())), ['door-analyst'])
+  assert.ok(reportPrompt(week()).includes('door-analyst'))
+  const [post] = reportHooks().PostToolUse!
+  assert.equal(post.matcher, REPORT_TOOLS.door)
+  // Run on the fake: the call comes from the subagent, so its hooks get agent_id, and the output is rewritten there.
+  const { call } = await doorRun(weekWithDoor([{ id: 'd-dec', member_id: 'm-101', at: DEC_1_1800 }]))
+  assert.deepEqual([call.agent, call.rewritten, call.denied], ['door-analyst', true, undefined])
+  // The coordinator's own call is refused before the tool runs.
+  const { sdk } = await writeReport([[{ name: 'checkins_week', input: WEEK }], [bookingsAnalyst(), deskAnalyst()]])
+  assert.match(sdk.calls[0].results[0].text, /Not allowed: mcp__report__checkins_week is door-analyst's tool/)
+})
+
+test("step 36: the door's own records are unchanged: the hook changes only what Claude reads", async () => {
+  const door: DoorCheckIn[] = [
+    { id: 'd-dec', member_id: 'm-101', at: DEC_1_1800 },
+    { id: 'd-mar', member_id: 'm-102', at: MAR_9_1800 },
+  ]
+  const before = structuredClone(door)
+  const w = weekWithDoor(door)
+  const { call } = await doorRun(w)
+  // What the tool itself returned is the door's Unix times; the week's records are as they were.
+  assert.deepEqual(JSON.parse(call.raw!).checkins, before)
+  assert.deepEqual(w.file.door, before)
+  assert.deepEqual(w.checkinsWeek().checkins, before)
+  // The rewrite makes a new list: the records it is given are never changed.
+  doorForClaude(door)
+  assert.deepEqual(door, before)
+})
+
+test("step 36: a record whose time isn't a number is left out of what Claude sees and counted, not guessed", async () => {
+  const { seen } = await doorRun(
+    weekWithDoor([
+      { id: 'd-dec', member_id: 'm-101', at: DEC_1_1800 },
+      { id: 'd-bad', member_id: 'm-103', at: '18:0?' as never },
+      { id: 'd-none', member_id: 'm-104', at: null as never },
+      { id: 'd-far', member_id: 'm-105', at: 1e20 },
+    ]),
+  )
+  assert.deepEqual(seen.checkins.map((c: { id: string }) => c.id), ['d-dec'])
+  assert.equal(seen.skipped, 3)
+  assert.deepEqual(seen.skipped_ids, ['d-bad', 'd-none', 'd-far'])
+  // In the committed week, d-112 has no time: it is left out, counted, and no claim can cite it.
+  const committed = await doorRun(week())
+  assert.equal(committed.seen.skipped, 1)
+  assert.deepEqual(committed.seen.skipped_ids, ['d-112'])
+  assert.equal(week().sources().has('checkin:d-112'), false)
 })

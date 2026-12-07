@@ -3,10 +3,14 @@
 // who ran out of credits; desk-analyst reads the week's tickets. Each is told the goal, what a good finding looks like
 // and the format to return, not the steps. Each returns findings as JSON, every claim with the records it rests on; the
 // coordinator writes the report from them, and checkReport, in code, checks every source against the week's records.
+// Step 36: a third analyst, door-analyst, reads the door system's check-ins, who actually came in. The door keeps each
+// time as Unix seconds (UTC); a PostToolUse hook rewrites each into the studio's time, in the bookings' format, before
+// Claude sees it (doorForClaude in src/door.ts), as step 16's hook trimmed a search.
 import { readFileSync } from 'node:fs'
 import { type AgentDefinition, createSdkMcpServer, type HookCallbackMatcher, type HookEvent, type Options, query, type SDKMessage, tool } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import { EFFORT, MODEL, TEAM_ENV } from './agent.ts'
+import { type DoorCheckIn, doorForClaude } from './door.ts'
 import type { DayTicket } from './overnight.ts'
 import { Studio, type StudioRecords } from './studio.ts'
 import { LATE_CANCELLATION_HOURS } from './tools.ts'
@@ -38,10 +42,12 @@ export interface WeekFile {
   booked: Record<string, string>
   cancellations: Cancellation[]
   tickets: WeekTicket[]
+  /** Step 36: the door system's check-ins for the week, as it records them: each time in Unix seconds, UTC. */
+  door: DoorCheckIn[]
 }
 
 /** The kinds of record a claim can rest on, each with the date it carries in the analysts' tools. */
-export const SOURCE_KINDS = ['class', 'cancellation', 'member', 'ticket'] as const
+export const SOURCE_KINDS = ['class', 'cancellation', 'member', 'ticket', 'checkin'] as const
 export type SourceKind = (typeof SOURCE_KINDS)[number]
 
 export interface Source {
@@ -153,6 +159,13 @@ export class ReportWeek {
     }
   }
 
+  /** What checkins_week returns: the door system's records as it keeps them, each time in Unix seconds (UTC). The
+   * PostToolUse hook rewrites the times before Claude reads them; this is what the door system itself says. The week
+   * file's door holds that week's export, so nothing is filtered here. */
+  checkinsWeek() {
+    return { week: { start: this.start, end: this.end }, checkins: this.file.door ?? [] }
+  }
+
   private inWeek(at: string) {
     return at.slice(0, 10) >= this.start && at.slice(0, 10) <= this.end
   }
@@ -165,6 +178,8 @@ export class ReportWeek {
     for (const c of cancellations) index.set(`cancellation:${c.id}`, c.date)
     for (const m of members_out_of_credits) index.set(`member:${m.id}`, m.date)
     for (const t of this.ticketsWeek().tickets) index.set(`ticket:${t.id}`, t.date)
+    // A check-in's date is the studio's date, as Claude reads it after the hook; one without a time can't be cited.
+    for (const c of doorForClaude(this.checkinsWeek().checkins).checkins) index.set(`checkin:${c.id}`, c.date)
     return index
   }
 }
@@ -176,10 +191,14 @@ const addDays = (date: string, days: number) => {
 }
 
 /** The two analysts' tools, each read-only, on one MCP server inside the program. */
-export const REPORT_TOOLS = { bookings: 'mcp__report__bookings_week', desk: 'mcp__report__tickets_week' } as const
+export const REPORT_TOOLS = { bookings: 'mcp__report__bookings_week', desk: 'mcp__report__tickets_week', door: 'mcp__report__checkins_week' } as const
 
 /** Which analyst may call which tool: the hook refuses any other call, the coordinator's own included. */
-export const TOOL_OWNER: Record<string, string> = { [REPORT_TOOLS.bookings]: 'bookings-analyst', [REPORT_TOOLS.desk]: 'desk-analyst' }
+export const TOOL_OWNER: Record<string, string> = {
+  [REPORT_TOOLS.bookings]: 'bookings-analyst',
+  [REPORT_TOOLS.desk]: 'desk-analyst',
+  [REPORT_TOOLS.door]: 'door-analyst',
+}
 
 function reportServer(week: ReportWeek) {
   const weekInput = { week: z.string().describe('The Monday the week starts, YYYY-MM-DD.') }
@@ -205,6 +224,13 @@ function reportServer(week: ReportWeek) {
         async (input) => answer(input, () => week.ticketsWeek()),
         { annotations: { readOnlyHint: true } },
       ),
+      tool(
+        'checkins_week',
+        "Read-only. The door system's check-ins for the week: id, member and when the member's card was scanned at the door, each time in the studio's time, YYYY-MM-DDTHH:MM, as the bookings write it (the door keeps Unix seconds; a hook rewrites them before you read them); skipped counts the scans whose time the door system didn't record as a time.",
+        weekInput,
+        async (input) => answer(input, () => week.checkinsWeek()),
+        { annotations: { readOnlyHint: true } },
+      ),
     ],
   })
 }
@@ -226,13 +252,41 @@ export function reportHooks(): Partial<Record<HookEvent, HookCallbackMatcher[]>>
         ],
       },
     ],
+    PostToolUse: [
+      {
+        // Step 36: the door's Unix times become the studio's time before Claude reads them, in every context the tool
+        // runs in: door-analyst is a subagent, so this hook fires inside it, with agent_id set.
+        matcher: REPORT_TOOLS.door,
+        hooks: [
+          async (input) => {
+            // An MCP tool's result arrives as its content blocks: one text block, the door's records as JSON, or words
+            // (another week), which hold no time and stay as they are.
+            const response = (input as { tool_response?: unknown }).tool_response
+            const block = Array.isArray(response) ? (response[0] as { text?: unknown } | undefined) : undefined
+            let answer: { week?: unknown; checkins?: unknown } | undefined
+            if (typeof block?.text === 'string') {
+              try {
+                answer = JSON.parse(block.text)
+              } catch {
+                return {}
+              }
+            }
+            // Never the door's own times: anything that isn't its list of records is replaced, not passed on.
+            const text = Array.isArray(answer?.checkins)
+              ? JSON.stringify({ week: answer.week, ...doorForClaude(answer.checkins as DoorCheckIn[]) })
+              : "The door system's answer couldn't be read: no check-ins this time."
+            return { hookSpecificOutput: { hookEventName: 'PostToolUse' as const, updatedToolOutput: [{ type: 'text', text }] } }
+          },
+        ],
+      },
+    ],
   }
 }
 
 /** The format each analyst returns, in its prompt word for word. */
 export const FINDINGS_FORMAT = [
   'Reply with JSON only, no other text:',
-  '{"findings": [{"claim": "...", "sources": [{"kind": "class|cancellation|member|ticket", "id": "...", "date": "YYYY-MM-DD"}]}]}',
+  `{"findings": [{"claim": "...", "sources": [{"kind": "${SOURCE_KINDS.join('|')}", "id": "...", "date": "YYYY-MM-DD"}]}]}`,
   "Every claim lists every record it rests on, each by its kind, its id and its own date field as the tool gives it.",
   'A claim with no record behind it is not a finding: leave it out.',
 ].join('\n')
@@ -271,6 +325,29 @@ export function reportAgents(week: ReportWeek): Record<string, AgentDefinition> 
   }
 }
 
+/** Step 36: the third analyst, kept apart from the two of step 35: who actually came in, from the door's check-ins. */
+export function doorAgent(week: ReportWeek): Record<string, AgentDefinition> {
+  return {
+    'door-analyst': {
+      description: "Reads the door system's check-ins: who actually came in, and when. Use it for who came to the studio and when.",
+      prompt: [
+        "You find what the studio's owner should know about who actually came in to Juniper Street Studio.",
+        `The week is ${week.start} to ${week.end}. Read only that week, with your one tool. Don't write the report: the coordinator does.`,
+        "The goal: how many check-ins the door recorded each day and before which class times (classes start on the hour;",
+        'members scan in up to 15 minutes before), who came most and least often, and any scans the door left out. The',
+        "times are already in the studio's time, as the bookings write them: use them as given. A good finding is specific",
+        'and counted.',
+        FINDINGS_FORMAT,
+      ].join('\n'),
+      tools: [REPORT_TOOLS.door],
+      model: MODEL,
+      effort: EFFORT,
+      permissionMode: 'dontAsk',
+      maxTurns: 4,
+    },
+  }
+}
+
 /** The coordinator's prompt: the report's goal and its quality bar, not a list of steps. */
 export const reportPrompt = (week: ReportWeek) =>
   [
@@ -278,8 +355,9 @@ export const reportPrompt = (week: ReportWeek) =>
     'morning and wants one page: how full each class type was, who cancelled late, what the front desk was asked most,',
     'and anything that needs a decision.',
     `The week is ${week.start} to ${week.end}.`,
-    'You have two analysts, started with the Agent tool: bookings-analyst reads the bookings, desk-analyst the tickets.',
-    'Neither needs the other, so send both analysts in one response. Each sees only the task you write: give it the week.',
+    'You have analysts, started with the Agent tool: bookings-analyst reads the bookings, desk-analyst the tickets.',
+    "Neither needs the other, so send both analysts in one response, with door-analyst in the same response: it",
+    "reads the door system's check-ins, who actually came in. Each sees only the task you write: give it the week.",
     'Each returns findings as JSON, every claim with the records it rests on.',
     'The report is good when: every claim keeps the sources its finding gave, unchanged; it says nothing the analysts',
     "didn't find; the summary comes first, a few claims a busy owner reads alone; then one section a topic; the class",
@@ -476,10 +554,10 @@ export class ReportAgent {
       systemPrompt: reportPrompt(this.week),
       // The coordinator's only built-in tool starts the analysts; none of your own Claude Code settings or files.
       tools: ['Agent'],
-      agents: reportAgents(this.week),
+      agents: { ...reportAgents(this.week), ...doorAgent(this.week) },
       mcpServers: { report: reportServer(this.week) },
       hooks: reportHooks(),
-      allowedTools: ['Agent', REPORT_TOOLS.bookings, REPORT_TOOLS.desk],
+      allowedTools: ['Agent', REPORT_TOOLS.bookings, REPORT_TOOLS.desk, REPORT_TOOLS.door],
       // A fork would copy the coordinator's tools and context into a subagent: no forks.
       disallowedTools: ['Agent(fork)'],
       settingSources: [],
@@ -487,8 +565,9 @@ export class ReportAgent {
       strictMcpConfig: true,
       permissionMode: 'dontAsk',
       title: 'Weekly report',
-      // Step 19's team settings: no background subagents, none built in, no nesting, two at once, every agent on MODEL.
-      env: { ...process.env, ...TEAM_ENV },
+      // Step 19's team settings: no background subagents, none built in, no nesting, every agent on MODEL.
+      // Step 36: three analysts in one response, so three may run at once (step 19's team settings allow two).
+      env: { ...process.env, ...TEAM_ENV, CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: '3' },
       maxBudgetUsd: MAX_REPORT_USD,
       maxTurns: 6,
       outputFormat: { type: 'json_schema', schema: REPORT_SCHEMA },
