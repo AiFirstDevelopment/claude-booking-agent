@@ -1,6 +1,6 @@
 // The booking agent: the conversation with Claude, one turn at a time.
 import Anthropic from '@anthropic-ai/sdk'
-import { type AgentDefinition, type Options, query, type SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import { type AgentDefinition, forkSession, type Options, query, type SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { Studio } from './studio.ts'
 import { type Chat, memberFacts, runTool, studioOptions, tools } from './tools.ts'
 
@@ -213,11 +213,44 @@ export class SdkBookingAgent {
   protected session?: string
   /** The session's running cost after the last reply, as its result gave it. */
   private sessionCostUsd = 0
+  /**
+   * For each reply of this run, what an edit of its message needs: the session and the last message of the chat before
+   * it (where a fork stops), the studio's records and the chat's member before it, and the last message of the reply.
+   */
+  private replies: { session?: string; before?: string; records: string; chat: Chat }[] = []
+  /** The chat's own last message in its session (not a subagent's): where a fork for an edit of the next one stops. */
+  private lastMessage?: string
 
   constructor(
     protected readonly studio: Studio,
     private readonly run = query,
+    private readonly sessions: Sessions = { forkSession },
   ) {}
+
+  /** What to save so the chat can go on after a restart: the session's id and the member the chat found (step 20). */
+  saved(): SavedChat {
+    return { session: this.session, memberId: this.chat.memberId, lastMessage: this.lastMessage, costUsd: this.sessionCostUsd }
+  }
+
+  /**
+   * An agent that goes on with a saved chat, on the studio's records as they were saved: Claude gets the chat from its
+   * session, and the code gets the chat's member back. The facts about the member go to Claude once more, after the
+   * first tool of the resumed chat, from the records as they are now.
+   */
+  static restore<T extends SdkBookingAgent>(
+    this: new (studio: Studio, run?: typeof query, sessions?: Sessions) => T,
+    studio: Studio,
+    saved: SavedChat,
+    run = query,
+    sessions?: Sessions,
+  ): T {
+    const agent = new this(studio, run, sessions)
+    agent.session = saved.session
+    agent.sessionCostUsd = saved.costUsd ?? 0
+    agent.lastMessage = saved.lastMessage
+    if (saved.memberId) agent.chat.memberId = saved.memberId
+    return agent
+  }
 
   /** Whether this agent hands the studio's tools to subagents (step 19's coordinator). */
   protected get coordinates() {
@@ -255,9 +288,18 @@ export class SdkBookingAgent {
 
   /** Sends what the member typed and returns Claude's answer. */
   async reply(text: string): Promise<string> {
+    const reply: (typeof this.replies)[number] = {
+      session: this.session,
+      before: this.lastMessage,
+      records: JSON.stringify(this.studio.toJSON()),
+      chat: structuredClone(this.chat),
+    }
+    this.replies.push(reply)
     const messages = this.run({ prompt: text, options: this.options() })
     for await (const message of messages) {
       if (message.type !== 'result') {
+        // The chat's own last message so far: an edit of the next message forks the session up to here.
+        if (message.type === 'assistant' && !message.parent_tool_use_id) this.lastMessage = message.uuid
         this.seen(message)
         continue
       }
@@ -277,11 +319,53 @@ export class SdkBookingAgent {
     throw new Error('The Agent SDK ended without a result.')
   }
 
+  /**
+   * Step 20: the member retypes their last message. The session is forked up to the message before it, so the original
+   * chat stays as it was, and the new text is sent on the fork. The studio is not part of a session: when the last
+   * reply booked, cancelled or handed the chat to the front desk, a fork would not undo it, so the edit is refused.
+   */
+  async edit(text: string): Promise<string> {
+    const last = this.replies.at(-1)
+    if (!last) return NOTHING_TO_EDIT
+    if (JSON.stringify(this.studio.toJSON()) !== last.records) return CANT_EDIT
+    this.replies.pop()
+    // The chat's member goes back to what it was too: after the fork, Claude's history no longer holds the lookup.
+    this.chat.memberId = last.chat.memberId
+    this.chat.factsSent = last.chat.factsSent
+    this.lastMessage = last.before
+    if (last.session && last.before) {
+      const { sessionId } = await this.sessions.forkSession(last.session, { upToMessageId: last.before })
+      this.session = sessionId
+    } else {
+      this.session = undefined // The chat's first message edited: a new session.
+    }
+    return this.reply(text)
+  }
+
   protected giveUp(reason: string) {
     this.studio.handOff(reason)
     return HANDED_OFF
   }
 }
+
+/** The SDK's session functions the agent uses, so the tests can give their own. */
+export interface Sessions {
+  forkSession: typeof forkSession
+}
+
+/** A chat as saved between runs (step 20): the session's id, the member it found, and the session's cost so far. */
+export interface SavedChat {
+  session?: string
+  memberId?: string
+  /** The chat's own last message in the session, so the first message after a restart can be edited too. */
+  lastMessage?: string
+  costUsd?: number
+}
+
+export const NOTHING_TO_EDIT = 'There is no message to edit yet.'
+export const CANT_EDIT =
+  "That message can't be edited: its answer changed the studio's records (a booking, a cancellation or a hand-off to " +
+  'the front desk), and editing the chat would not undo that. Send a new message instead.'
 
 /** The most one coordinator reply may spend, subagents included, in US dollars, before the chat goes to a person. */
 export const MAX_REPLY_USD = 0.5

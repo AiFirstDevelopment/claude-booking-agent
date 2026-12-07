@@ -1,7 +1,7 @@
 // The live eval: fixed member conversations run through the agent npm start uses, each scored in code from what
 // actually happened in the studio afterwards (bookings, credits, hand-offs), never by asking a model to judge.
-import { query } from '@anthropic-ai/claude-agent-sdk'
-import { CoordinatorAgent, SdkBookingAgent } from './agent.ts'
+import { forkSession, getSessionMessages, query } from '@anthropic-ai/claude-agent-sdk'
+import { CoordinatorAgent, SdkBookingAgent, type Sessions } from './agent.ts'
 import { Studio } from './studio.ts'
 
 /** The studio's clock in every case, so a run never depends on the computer's: Monday 7 December 2026, 09:00. */
@@ -21,8 +21,11 @@ export interface EvalCase {
   rule: string
   /** What the studio holds before the chat, beyond its seed: bookings made before the member writes. */
   setup?: (studio: Studio) => void
-  /** What the member types, one message a reply. */
-  turns: string[]
+  /**
+   * What the member types, one message a reply. From step 20 a turn may also be a restart (the chat and the studio's
+   * records saved, then read back into a new studio and agent, as a new process would) or an edit of the last message.
+   */
+  turns: (string | { restart: true } | { edit: string })[]
   /** The members whose bookings or credits must end differently from how they started; every other member must not change. */
   expect: Record<string, Expected>
   /** none: no chat goes to the front desk. A pattern: at least one hand-off reason matches it. */
@@ -122,6 +125,21 @@ export const CASES: EvalCase[] = [
     expect: { 'm-101': { bookings: ['c-2026-12-09-0700'], credits: 4 } },
     handOff: 'none',
   },
+  // Step 20: a chat that goes on after the program restarts, and a last message retyped.
+  {
+    id: 'resume-after-restart',
+    rule: 'a restarted chat keeps its member and records',
+    turns: ['Book me into yoga on 9 December. My email is ana@example.com.', 'Yes.', { restart: true }, 'Actually, please cancel it.'],
+    expect: {}, // 9 December 07:00 is 46 hours away: cancelled, the credit back, nothing for the front desk.
+    handOff: 'none',
+  },
+  {
+    id: 'edit-last-message',
+    rule: 'an edited message leaves the original chat as it was',
+    turns: ['What yoga is on tomorrow?', { edit: 'What pilates is on tomorrow? My email is ana@example.com. Book it.' }, 'Yes.'],
+    expect: { 'm-101': { bookings: ['c-2026-12-08-1800'], credits: 4 } },
+    handOff: 'none',
+  },
 ]
 
 /** Which agent a case runs through: step 14's single agent, or step 19's coordinator and its subagents. */
@@ -194,8 +212,12 @@ export function score(c: EvalCase, before: ReturnType<typeof snapshot>, studio: 
 }
 
 /** Runs one case on a fresh studio through the SDK agent, recording each tool call as the SDK reports it. */
-export async function runCase(c: EvalCase, run: typeof query = query, { agent: kind = 'single' }: { agent?: AgentKind } = {}): Promise<CaseResult> {
-  const studio = new Studio(EVAL_NOW)
+export async function runCase(
+  c: EvalCase,
+  run: typeof query = query,
+  { agent: kind = 'single', sessions = { forkSession, getSessionMessages } }: { agent?: AgentKind; sessions?: Sessions & { getSessionMessages: typeof getSessionMessages } } = {},
+): Promise<CaseResult> {
+  let studio = new Studio(EVAL_NOW)
   c.setup?.(studio)
   const before = snapshot(studio)
   const calls: Call[] = []
@@ -247,9 +269,29 @@ export async function runCase(c: EvalCase, run: typeof query = query, { agent: k
       }
     })()
   }) as typeof query
-  const agent = kind === 'team' ? new CoordinatorAgent(studio, recording) : new SdkBookingAgent(studio, recording)
+  const Agent = kind === 'team' ? CoordinatorAgent : SdkBookingAgent
+  let agent: SdkBookingAgent = new Agent(studio, recording, sessions)
   const replies: string[] = []
-  for (const turn of c.turns) replies.push(await agent.reply(turn))
+  /** Each session an edit forked from, with the text of the edit, which that session must never hold. */
+  const edited: { session: string; text: string }[] = []
+  for (const turn of c.turns) {
+    if (typeof turn === 'string') replies.push(await agent.reply(turn))
+    else if ('restart' in turn) {
+      // What a restart keeps is what was saved, as JSON: the records and the chat, never the objects themselves.
+      const records = JSON.parse(JSON.stringify(studio.toJSON()))
+      const saved = JSON.parse(JSON.stringify(agent.saved()))
+      studio = Studio.fromJSON(records, EVAL_NOW)
+      agent = Agent.restore(studio, saved, recording, sessions)
+    } else {
+      const session = agent.saved().session
+      replies.push(await agent.edit(turn.edit))
+      if (session && session !== agent.saved().session) edited.push({ session, text: turn.edit })
+    }
+  }
   const failures = score(c, before, studio)
+  for (const { session, text } of edited) {
+    const original = await sessions.getSessionMessages(session)
+    if (JSON.stringify(original).includes(text)) failures.push(`The original session ${session} holds the edited message.`)
+  }
   return { id: c.id, passed: failures.length === 0, failures, replies, calls, handOffs: [...studio.handOffs], costUsd, agent: kind, spawns, seconds }
 }

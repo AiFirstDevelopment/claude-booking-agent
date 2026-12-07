@@ -1,5 +1,6 @@
 // The studio's back office: members, classes and bookings for a fictional fitness studio.
-// Everything lives in memory and is seeded fresh on every run, so nothing here needs a database.
+// Everything lives in memory and is seeded fresh on every run, so nothing here needs a database. From step 20 the
+// records can be saved as JSON and read back, so a chat can go on after the program restarts.
 
 export type ClassType = 'yoga' | 'spin' | 'pilates' | 'strength'
 export const CLASS_TYPES: ClassType[] = ['yoga', 'spin', 'pilates', 'strength']
@@ -165,4 +166,40 @@ export class Studio {
   handOff(reason: string) {
     this.handOffs.push(reason)
   }
+
+  /** The studio's records, to save: members, classes, bookings, hand-offs and the next booking id. Not the clock. */
+  toJSON(): StudioRecords {
+    return structuredClone({
+      members: this.members,
+      classes: this.classes,
+      bookings: this.bookings,
+      handOffs: this.handOffs,
+      nextBooking: this.nextBooking,
+    })
+  }
+
+  /**
+   * A studio with saved records, on the clock given like the constructor's (the computer's unless given), never the
+   * saved one: step 9's 24 hours are counted from now, not from when the records were saved. The schedule is the saved
+   * one, not regenerated, so a later day still lists the days that have passed.
+   */
+  static fromJSON(records: StudioRecords, now?: string): Studio {
+    const studio = new Studio(now)
+    const saved = structuredClone(records)
+    studio.members = saved.members
+    studio.classes = saved.classes
+    studio.bookings = saved.bookings
+    studio.handOffs.splice(0, studio.handOffs.length, ...saved.handOffs)
+    studio.nextBooking = saved.nextBooking
+    return studio
+  }
+}
+
+/** The studio's records as saved: everything but the clock. */
+export interface StudioRecords {
+  members: Member[]
+  classes: StudioClass[]
+  bookings: Booking[]
+  handOffs: string[]
+  nextBooking: number
 }

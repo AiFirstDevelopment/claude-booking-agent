@@ -803,3 +803,96 @@ test('step 19: a coordinator hands each job to a subagent with only the tools it
   await assert.rejects(agent.reply('Book Thursday too.'), /class-finder called mcp__studio__book_class, which is not in its tools/)
   sdk.done()
 })
+
+test('step 20: a chat resumes after a restart, and a message can be edited without losing the original', async () => {
+  // Typed so this test also compiles against the agent before this step, where it fails on the assertions instead.
+  type Agent = {
+    reply(text: string): Promise<string>
+    edit?(text: string): Promise<string>
+    saved?(): { session?: string; memberId?: string }
+    chat: { memberId?: string }
+  }
+  type AgentClass = (new (studio: Studio, query: FakeAgentSdk['query'], sessions?: unknown) => Agent) & {
+    restore?(studio: Studio, saved: unknown, query: FakeAgentSdk['query'], sessions?: unknown): Agent
+  }
+  const { SdkBookingAgent } = agents as unknown as { SdkBookingAgent: AgentClass }
+  const { fromJSON } = Studio as unknown as { fromJSON?: (records: unknown, now?: string) => Studio }
+  const records = (studio: Studio) => (studio as unknown as { toJSON: () => unknown }).toJSON()
+  assert.ok(fromJSON && 'toJSON' in Studio.prototype, "The studio's records can't be saved and read back: Studio has no toJSON and fromJSON.")
+  assert.ok(SdkBookingAgent.restore, 'A saved chat cannot be restored: SdkBookingAgent has no restore.')
+
+  // A restart: Ana books, the program stops, and a new studio and agent are built from what was saved, as JSON.
+  const sdk = new FakeAgentSdk([
+    {
+      rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }], [{ name: 'book_class', input: { member_id: 'm-101', class_id: 'c-2026-12-09-0700' } }]],
+      text: "You're booked into yoga on Wednesday at 07:00.",
+    },
+    {
+      rounds: [
+        [{ name: 'find_member', input: { email: 'ben@example.com' } }],
+        [{ name: 'search_classes', input: { date: '2026-12-09', class_type: 'yoga' } }],
+        [{ name: 'search_classes', input: { date: '2026-12-10', class_type: 'yoga' } }],
+      ],
+      text: 'I can only help with your own bookings.',
+    },
+  ])
+  const before = new Studio(`${TODAY}T09:00`)
+  const first = new SdkBookingAgent(before, sdk.query, sdk)
+  await first.reply('Book me into yoga on 9 December. ana@example.com')
+  const saved = JSON.parse(JSON.stringify(first.saved!()))
+  const saveRecords = JSON.parse(JSON.stringify(records(before)))
+  const after = fromJSON(saveRecords, `${TODAY}T10:00`)
+  assert.equal(after.time, '10:00', "The restored studio kept the saved clock, not the one it was given: step 9's 24 hours would count from then.")
+  assert.deepEqual(after.bookingsFor('m-101').map((b) => b.classId), ['c-2026-12-09-0700'], "Ana's booking is not in the restored records.")
+  assert.equal(after.member('m-101')!.credits, 4)
+  const resumed = SdkBookingAgent.restore(after, saved, sdk.query, sdk)
+  await resumed.reply('And what about ben@example.com?')
+  const [booked, restarted] = sdk.calls
+  assert.equal(restarted.options.resume, booked.session, 'The restored chat did not resume the saved session.')
+  assert.equal(resumed.chat.memberId, 'm-101', "The restored chat lost its member: the code no longer knows who it's talking to.")
+  assert.equal(restarted.results[0].isError, true, 'A restored chat looked up another member: step 8 no longer holds after a restart.')
+  assert.match(restarted.results[0].text, /This chat is with m-101/)
+  assert.match(restarted.results[1].context ?? '', /Ana Ruiz, m-101, 4 class credits, bookings b-1 /, "The member's facts were not sent again after the restart.")
+  assert.equal(restarted.results[2].context, undefined, 'The facts were sent twice after the restart.')
+  sdk.done()
+
+  // An edit after a reply that changed no records: the session is forked up to the reply before, and the new text goes
+  // on the fork; the original session stays as it was, and so does the chat's member from before the edited message.
+  const edits = new FakeAgentSdk([
+    { rounds: [[{ name: 'search_classes', input: { date: '2026-12-08', class_type: 'yoga' } }]], text: 'Yoga tomorrow is at 07:00.' },
+    { rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }]], text: 'Hi Ana, you have 5 credits.' },
+    { rounds: [[{ name: 'find_member', input: { email: 'ben@example.com' } }]], text: 'Hi Ben, you have no credits.' },
+  ])
+  const studio = new Studio(`${TODAY}T09:00`)
+  const agent = new SdkBookingAgent(studio, edits.query, edits)
+  assert.ok(agent.edit, 'A message cannot be edited: SdkBookingAgent has no edit.')
+  await agent.reply('What yoga is on tomorrow?')
+  await agent.reply("I'm ana@example.com")
+  const original = agent.saved!().session!
+  const kept = structuredClone(edits.sessions.get(original))
+  const lastOfFirstReply = kept!.findLast((m, i) => m.type === 'assistant' && i < kept!.findLastIndex((n) => n.text === "I'm ana@example.com"))!
+  assert.equal(await agent.edit("I'm ben@example.com"), 'Hi Ben, you have no credits.')
+  assert.deepEqual(edits.forks, [{ from: original, upToMessageId: lastOfFirstReply.uuid, to: edits.calls[2].options.resume }], 'The edit did not fork the session up to the reply before the edited message.')
+  assert.notEqual(edits.calls[2].options.resume, original, 'The edit went on in the original session.')
+  assert.deepEqual(edits.sessions.get(original), kept, 'The edit changed the original session.')
+  assert.equal(edits.calls[2].results[0].isError, false, "The chat's member from the edited message stayed: Ben could not be looked up.")
+  assert.equal(agent.chat.memberId, 'm-102')
+
+  edits.done()
+
+  // An edit after a reply that changed the records is refused: a fork would not undo what the studio did.
+  const studio3 = new Studio(`${TODAY}T09:00`)
+  const booking = new FakeAgentSdk([
+    {
+      rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }], [{ name: 'book_class', input: { member_id: 'm-101', class_id: 'c-2026-12-08-0700' } }]],
+      text: "You're booked into yoga tomorrow.",
+    },
+  ])
+  const bookingAgent = new SdkBookingAgent(studio3, booking.query, booking)
+  await bookingAgent.reply('Book me into yoga tomorrow. ana@example.com')
+  const recordsBefore = JSON.stringify(records(studio3))
+  assert.match(await bookingAgent.edit!('Book me into spin tomorrow. ana@example.com'), /can't be edited/, 'An edit after a booking was not refused.')
+  assert.deepEqual(booking.forks, [], 'A chat whose last reply booked was forked.')
+  assert.equal(JSON.stringify(records(studio3)), recordsBefore, 'A refused edit changed the records.')
+  booking.done()
+})

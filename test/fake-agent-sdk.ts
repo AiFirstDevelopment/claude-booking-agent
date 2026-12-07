@@ -8,7 +8,9 @@
 // From step 19, a round may also start a subagent through the Agent tool: the fake checks the agent may (Agent in its
 // tools and allowedTools, the type in its agents), runs the subagent's own rounds against the same MCP server with
 // agent_id set in its hooks, refuses any tool outside the subagent's definition, and answers the Agent call with the
-// subagent's final text, as Claude Code does for a subagent in the foreground.
+// subagent's final text, as Claude Code does for a subagent in the foreground. From step 20, it keeps each session's
+// messages, each with a uuid as Claude Code's session files do; resume appends to them, and its forkSession copies a
+// session up to and including one message into a new session, leaving the original as it was.
 import assert from 'node:assert/strict'
 
 /** One tool call Claude "makes". */
@@ -116,9 +118,35 @@ async function runHooks(options: Record<string, any>, event: string, input: Reco
   return outputs
 }
 
+/** One message as a session keeps it. */
+export interface FakeSessionMessage {
+  uuid: string
+  type: 'user' | 'assistant'
+  /** The member's message, or Claude's answer; tool calls and results have none. */
+  text?: string
+}
+
+let uuids = 0
+
 export class FakeAgentSdk {
   readonly calls: FakeCall[] = []
+  /** Every session's messages, by session id. */
+  readonly sessions = new Map<string, FakeSessionMessage[]>()
+  /** Every fork made: from which session, up to which message, and the new session's id. */
+  readonly forks: { from: string; upToMessageId?: string; to: string }[] = []
   private readonly queue: FakeReply[]
+
+  /** The fake forkSession(), with the SDK's signature as far as the agent uses it. */
+  readonly forkSession = async (sessionId: string, options: { upToMessageId?: string } = {}) => {
+    const messages = this.sessions.get(sessionId)
+    assert.ok(messages, `forkSession was given ${sessionId}, which is no session.`)
+    const end = options.upToMessageId === undefined ? messages.length : messages.findIndex((m) => m.uuid === options.upToMessageId) + 1
+    assert.ok(end > 0, `forkSession was given ${options.upToMessageId}, which is no message of ${sessionId}.`)
+    const to = `session-${++sessions}`
+    this.sessions.set(to, structuredClone(messages.slice(0, end)))
+    this.forks.push({ from: sessionId, upToMessageId: options.upToMessageId, to })
+    return { sessionId: to }
+  }
 
   constructor(replies: FakeReply[]) {
     this.queue = [...replies]
@@ -132,6 +160,17 @@ export class FakeAgentSdk {
     assert.ok(reply, 'The agent sent a query the test did not script.')
     const call: FakeCall = { prompt, options, tools: [], results: [], spawns: [] }
     this.calls.push(call)
+    if (options.resume) assert.ok(this.sessions.has(options.resume), `The agent resumed ${options.resume}, which is no session.`)
+    const session = options.resume ?? `session-${++sessions}`
+    const stored = this.sessions.get(session) ?? []
+    this.sessions.set(session, stored)
+    stored.push({ uuid: `uuid-${++uuids}`, type: 'user', text: prompt })
+    /** A message of the chat's own thread, kept in the session with a uuid of its own as it is yielded. */
+    const kept = <T extends { type: string }>(message: T) => {
+      const uuid = `uuid-${++uuids}`
+      stored.push({ uuid, type: message.type as 'user' | 'assistant' })
+      return { ...message, uuid }
+    }
     const servers = Object.entries(options.mcpServers ?? {}) as [string, { type: string; instance?: any }][]
     const [server, config] = servers.find(([, s]) => s.type === 'sdk') ?? []
     const pipe = new Pipe()
@@ -177,7 +216,7 @@ export class FakeAgentSdk {
           ? { type: 'tool_use', id: `toolu_${++ids}`, name: 'Agent', input: { subagent_type: item.agent, description: item.agent, prompt: item.task } }
           : { type: 'tool_use', id: `toolu_${++ids}`, name: `mcp__${server}__${item.name}`, input: item.input },
       )
-      yield { type: 'assistant', message: { role: 'assistant', content: uses }, parent_tool_use_id: null }
+      yield kept({ type: 'assistant', message: { role: 'assistant', content: uses }, parent_tool_use_id: null })
       const content = []
       for (const [i, item] of round.entries()) {
         if (!('agent' in item)) {
@@ -197,31 +236,33 @@ export class FakeAgentSdk {
             assert.ok(definition.tools?.includes(full), `${item.agent} called ${full}, which is not in its tools.`)
           }
           const innerUses = inner.map((t) => ({ type: 'tool_use', id: `toolu_${++ids}`, name: `mcp__${server}__${t.name}`, input: t.input }))
-          yield { type: 'assistant', message: { role: 'assistant', content: innerUses }, parent_tool_use_id: uses[i].id }
+          yield { type: 'assistant', message: { role: 'assistant', content: innerUses }, parent_tool_use_id: uses[i].id, uuid: `uuid-${++uuids}` }
           const innerResults = []
           for (const [j, tool] of inner.entries()) {
             const r = await runOne(tool, agent)
             innerResults.push({ type: 'tool_result', tool_use_id: innerUses[j].id, content: r.text, is_error: r.isError })
           }
-          yield { type: 'user', message: { role: 'user', content: innerResults }, parent_tool_use_id: uses[i].id }
+          yield { type: 'user', message: { role: 'user', content: innerResults }, parent_tool_use_id: uses[i].id, uuid: `uuid-${++uuids}` }
         }
         call.spawns.push({ agent: item.agent, task: item.task, agentId: agent.id, result: item.text })
         content.push({ type: 'tool_result', tool_use_id: uses[i].id, content: [{ type: 'text', text: item.text }], is_error: false })
         Object.assign(uses[i], { result: { status: 'completed', agentId: agent.id, agentType: item.agent, resolvedModel: options.env?.CLAUDE_CODE_SUBAGENT_MODEL ?? definition.model } })
       }
       if (!uses.some((u) => 'result' in u)) {
-        yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }
+        yield kept({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null })
         continue
       }
       // With a subagent in the round, each result comes in a message of its own, as Claude Code sends them, and the
       // Agent tool's own output comes with its result as tool_use_result: the subagent's id and the model it ran on.
       for (const [i, block] of content.entries()) {
         const { result } = uses[i] as { result?: unknown }
-        yield { type: 'user', message: { role: 'user', content: [block] }, parent_tool_use_id: null, ...(result ? { tool_use_result: result } : {}) }
+        yield kept({ type: 'user', message: { role: 'user', content: [block] }, parent_tool_use_id: null, ...(result ? { tool_use_result: result } : {}) })
       }
     }
     if (config) await config.instance.close()
-    const session = options.resume ?? `session-${++sessions}`
+    const answer = kept({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: reply.text ?? '' }] }, parent_tool_use_id: null })
+    stored.at(-1)!.text = reply.text ?? ''
+    yield answer
     call.session = session
     yield {
       type: 'result',

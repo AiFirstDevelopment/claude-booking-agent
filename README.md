@@ -204,6 +204,53 @@ BOOKING_AGENT=team npm start
 `identity-across-replies` (the email in the first message, the booking two replies later). The table also counts the
 subagents started, the seconds a chat and the cost a chat.
 
+## Sessions: resume and fork
+
+From step 20 a chat in the terminal outlives the program, and a member can take back their last message. Claude Code
+keeps each chat as a session, a file in its projects folder on this computer (under `~/.claude/projects`). Anthropic's
+docs name three ways back into one:
+
+- `continue: true` picks the most recent session in the folder;
+- `resume` with a session id goes on with that session: the one this agent uses, one session a chat, as on the website;
+- `forkSession` makes a new session from a copy of another's history, and the original stays unchanged.
+
+A session holds the conversation, not your program's state. For this agent that state is the studio's records and the
+member the chat found (step 8), so after each reply `npm start` saves them beside the session id, in `.chat/` (not in
+git): `.chat/studio.json` (`studio.toJSON()`) and `.chat/chat.json` (`agent.saved()`: the session id, the member, the
+chat's last message and its cost so far).
+
+```bash
+npm start
+```
+
+Book a class, type `exit`, then go on with the same chat:
+
+```bash
+npm start -- --resume
+```
+
+`Studio.fromJSON` reads the records back on today's clock (or `STUDIO_NOW`, which `npm start` now reads as `npm run web`
+does), not the saved one, so step 9's 24 hours count from now; the
+classes are the saved ones, not regenerated, so a later day still lists the days that have passed (a real studio's
+database would be the source). `SdkBookingAgent.restore` resumes the saved session with the chat's member back, and the
+member's facts (step 16) go to Claude once more, after the first tool of the resumed chat, from the records as they are
+now.
+
+Type `edit` to retype your last message. The agent forks the session up to the message before it
+(`forkSession(session, { upToMessageId })`, which copies up to and including that message) and sends the new text on
+the fork; the original session stays on disk as it was, and the chat's member goes back to what it was before that
+message. Editing the chat's first message starts a new session. An edit is refused when the last reply changed the
+studio's records (a booking, a cancellation or a hand-off to the front desk): a fork copies the conversation, and
+nothing undoes what the studio did. The `uuid` the agent forks at is the one on the last streamed assistant message of
+the reply before, which is the uuid Claude Code stores for it in the session file.
+
+Session files are local to the computer that wrote them. On more than one machine, the SDK's `sessionStore` option
+mirrors them to storage you choose. The website of step 18 doesn't save or edit chats.
+
+`npm run eval` has two cases for it: `resume-after-restart` (book, restart, cancel: the restored chat must know the
+member and the booking) and `edit-last-message` (the first message edited into a booking; the original session must not
+hold the edited text, checked with `getSessionMessages`).
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -254,6 +301,7 @@ returns to the finished agent.
 | 17 | The live eval: ten member conversations through the SDK agent, each scored in code from the studio's bookings, credits and hand-offs, the results committed in `evals/` | [Define success criteria and build evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests), [Track cost and usage](https://code.claude.com/docs/en/agent-sdk/cost-tracking) |
 | 18 | On the studio's website: a chat box on the studio's page, each browser with its own agent, all on one studio | [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview), [Sessions](https://code.claude.com/docs/en/agent-sdk/sessions), [Hosting the Agent SDK](https://code.claude.com/docs/en/agent-sdk/hosting) |
 | 19 | A coordinator and its subagents: a class finder that can only search and a bookings agent that can only act on one member's account, behind `BOOKING_AGENT=team` | [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents), [Create custom subagents](https://code.claude.com/docs/en/sub-agents), [TypeScript reference](https://code.claude.com/docs/en/agent-sdk/typescript), [Prompting Claude Opus 5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5), [Environment variables](https://code.claude.com/docs/en/env-vars) |
+| 20 | Sessions, resumed and forked: the chat saved beside its session after each reply, resumed after a restart, and the last message edited on a fork, the original kept | [Work with sessions](https://code.claude.com/docs/en/agent-sdk/sessions), [TypeScript reference](https://code.claude.com/docs/en/agent-sdk/typescript), [Persist sessions to external storage](https://code.claude.com/docs/en/agent-sdk/session-storage) |
 
 ## License
 
