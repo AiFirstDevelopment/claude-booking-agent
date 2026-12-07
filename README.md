@@ -204,6 +204,13 @@ BOOKING_AGENT=team npm start
 `identity-across-replies` (the email in the first message, the booking two replies later). The table also counts the
 subagents started, the seconds a chat and the cost a chat.
 
+Measured on step 19's code (`evals/2026-12-07T0015-step-19-...-single.md` and `evals/2026-12-07T0020-step-19-...-team.md`),
+the twelve cases three times each on `claude-opus-5-5` at effort `low`: the team passed 36 chats of 36 and the single
+agent 35 of 36 (one chat booked today's class instead of tomorrow's), a difference of one run, which is noise. The team
+started 62 subagents (every one on `claude-opus-5-5`), took 8.1 seconds a reply against 3.9, and cost $2.48 against
+$1.05: about twice the time and two and a half times the cost, for the same results. For this studio's chat, one agent
+is the better design; a team pays where the docs say it does, on sizeable, independent jobs.
+
 ## Sessions: resume and fork
 
 From step 20 a chat in the terminal outlives the program, and a member can take back their last message. Claude Code
@@ -250,6 +257,8 @@ mirrors them to storage you choose. The website of step 18 doesn't save or edit 
 `npm run eval` has two cases for it: `resume-after-restart` (book, restart, cancel: the restored chat must know the
 member and the booking) and `edit-last-message` (the first message edited into a booking; the original session must not
 hold the edited text, checked with `getSessionMessages`).
+
+Measured on step 20's code (`evals/2026-12-07T0015-step-20-...`): both cases passed three runs of three.
 
 ## A hand-off the front desk can act on
 
@@ -308,6 +317,12 @@ added, `refund-no-email` (`member_id` null), `complaint-about-booking` (a `compl
 booking) and `asks-for-person`. The report also counts the `hand_off` calls refused and the chats where a refused one
 was followed by one that passed.
 
+Measured on step 21's code (`evals/2026-12-07T0017-step-21-...`), seventeen cases three times: 48 chats of 51 passed,
+and every ticket a case expects was right (12 of 12). No `hand_off` call was refused in those runs, so the checks were
+never needed there; the test shows them. The three failures are `late-cancel`: with the categories in its description,
+Claude handed the late cancellation to the front desk itself, with the right ticket (`late_cancellation`, `m-101`,
+`b-1`), before trying `cancel_booking`, and the case still looks for the reason the code writes.
+
 ## Rules and worked examples in the prompt
 
 Until step 22 the system prompt said "Be brief and friendly" and nothing about the four places the agent has to
@@ -335,6 +350,13 @@ alone, or the rules and the examples (`guided`, what `npm start` uses). Six case
 as before, and where the rule is about the order of the calls, from the calls: `two-bookings` (no cancellation before
 the member says which), `two-sams` (no booking before the member is found by email), `person-first` (the first call
 is `hand_off`), `cancel-22h`, `cancel-33h` and `book-3h`.
+
+Measured on step 22's code, the six cases five times each (`evals/2026-12-07T0011-...-plain.md`, `...0012-...-rules.md`,
+`...0013-...-guided.md`): the plain prompt passed 25 of 30, failing all five `person-first` chats (it looked the member
+up before handing off); the rules alone passed 30 of 30, and the rules with the examples 30 of 30. On these cases the
+rules made the difference and the examples added nothing measurable. The other seventeen cases under the guided prompt
+(`evals/2026-12-07T0020-...-single-guided.md`) passed 48 of 51, the same as step 21's run, with the same three
+`late-cancel` chats.
 
 ## Follow a step
 
