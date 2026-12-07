@@ -578,6 +578,66 @@ rule changed, and no earlier test. See Anthropic's docs:
 [CLI reference](https://code.claude.com/docs/en/cli-reference) and
 [Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents).
 
+## The team's MCP servers
+
+Developers ask Claude Code about the studio's data: which classes are full this week, what the front desk has open.
+Without a server for it, Claude reads `src/studio.ts` and works out the seed by hand, which is not the studio as it is
+after a chat has booked and cancelled. So the team gets an MCP server of its own, `src/studio-mcp.ts`
+(`npm run studio-mcp`, on stdio, built with the official MCP SDK, `@modelcontextprotocol/sdk`), read-only: it reads
+the records a chat has saved in `.chat/studio.json` (step 20), or the seeded studio when there are none, each time it
+answers.
+
+- Two **resources**, a catalog Claude Code lists without calling a tool: `studio://timetable/<date>`, one a day, each
+  class with its places booked, whether it is full and its waitlist, and `studio://tickets/open`, every ticket handed
+  to the front desk (a ticket has no closed state, so every ticket the studio holds is open). Type `@studio:` in
+  Claude Code to pick one, for example `@studio:studio://timetable/2026-12-07` or `@studio:studio://tickets/open`.
+  (2026-12-07 is the eval's Monday: start `claude` with `STUDIO_NOW=2026-12-07T09:00` for it, or use a date of your
+  own week.)
+- Two **tools**, `class_roster` and `open_tickets`, each marked `readOnlyHint`, each description saying what it returns
+  and that it is the studio's live record, not the seed data in `src/studio.ts`, so Claude calls it rather than
+  searching that file. Neither books, cancels or changes anything, and a call to any other tool is refused.
+
+An MCP server is added in one of three scopes. **Local**, the default, is yours, for this project only, kept in
+`~/.claude.json` under the project's path. **Project** is shared: `.mcp.json` at the repository's root, committed, so
+everyone who clones it gets the same servers (`claude mcp add --scope project` writes it). **User** is yours in every
+project, also in `~/.claude.json`. This repository's `.mcp.json` holds two servers: `studio`, started with
+`npx tsx src/studio-mcp.ts` (start `claude` at the repository's root), and GitHub's own server,
+`https://api.githubcopilot.com/mcp/`, a community server for a standard service beside the team's own for the
+studio's data.
+
+No token is committed. GitHub's header is `Bearer ${STUDIO_GITHUB_TOKEN}`, and Claude Code expands `${VAR}` (or
+`${VAR:-default}`) from each developer's own environment when it reads `.mcp.json`. The name is the studio's own on
+purpose: in a remote server's `url` and `headers`, Claude Code reads the credential variables it knows of as empty
+rather than expanding them, and asks you to copy a credential into a variable with a name of your own. Make a
+fine-grained personal access token on GitHub, then set it for this terminal without showing it:
+
+```bash
+printf 'GitHub token: '; read -rs STUDIO_GITHUB_TOKEN; export STUDIO_GITHUB_TOKEN; echo
+```
+
+Without it, `claude mcp list` warns that the variable is not set and GitHub's server fails to connect; the studio's
+works either way. `STUDIO_NOW` (YYYY-MM-DDTHH:MM) sets the studio's clock, as for `npm start`; unset, the server uses
+the computer's.
+
+The first time you run `claude` in the repository, Claude Code asks before it uses the servers in `.mcp.json`, since a
+cloned repository could name any server. Approve both, then `/mcp` lists them. `claude mcp reset-project-choices`
+asks again. A server you are only trying out stays out of `.mcp.json`: add it in user scope, for example
+`claude mcp add --scope user my-experiment -- npx my-experiment-server`, and nobody else gets it.
+
+A good description can be undone by other words in the context. Put `Look things up with grep` in your
+`CLAUDE.local.md` and ask again which classes are full: Claude may follow the line and search the files instead of
+calling `class_roster`. Instructions and tool descriptions are read together, so check what else is loaded when Claude
+picks the wrong tool.
+
+The members' agent never sees these servers: step 15's `strictMcpConfig` keeps `.mcp.json` out of a member's chat.
+`npm test` connects to the server through the MCP SDK's in-memory client: it lists both resources and reads the
+timetable for the eval's Monday, four classes; the tool list is exactly `class_roster` and `open_tickets`, so a new
+tool is a test change, seen; a call to `book_class`, `cancel_booking`, `join_waitlist` or `hand_off` is refused, and no
+call changes the records; each `studio://` example in this README reads; and every `env` and `headers` value in
+`.mcp.json` (after a header's `Bearer`) is a `${...}` reference, so a token pasted in "just to test" fails it. No
+earlier test changed. See Anthropic's docs: [Connect Claude Code to tools via MCP](https://code.claude.com/docs/en/mcp)
+and the MCP specification's [Resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources).
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -610,6 +670,9 @@ Step 29 maps where each rule is kept: take its tests (`git checkout step-29 -- t
 is enforced in both agents, keeping its findings in `NOTES.md`, and write the table as `docs/rules.md` (one row a rule:
 the rule, the hand-written agent, the SDK agent and the tests, each name in code after the file that defines it);
 `npm test` checks every name and test it gives.
+Step 30 adds the team's MCP server and a dependency: take its tests with the lock file
+(`git checkout step-30 -- test package.json package-lock.json && npm ci`), then write `src/studio-mcp.ts` (two
+resources, two read-only tools) and `.mcp.json` until they pass.
 
 After your change:
 
@@ -659,6 +722,7 @@ returns to the finished agent.
 | 27 | Let Claude ask, then test first: the waitlist's open choices answered in an interview and written under "Decided", its tests written first from the answers and run red, then `join_waitlist`, the sixth tool, and the studio's waitlists until they pass; a freed place goes to the first member waiting who has a credit | [Best practices](https://code.claude.com/docs/en/best-practices), [Tools reference](https://code.claude.com/docs/en/tools-reference), [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) |
 | 28 | Find it, then change it: where `runTool` is called, found by search and by following imports from the entry point, written down in `docs/code-map.md`; `DELEGATED` renamed `COORDINATOR_DENIED` with Edit's one-match rule; and a test that holds the map to the imports | [Tools reference](https://code.claude.com/docs/en/tools-reference), [Effective context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) |
 | 29 | A long investigation that keeps its place: findings kept in `NOTES.md` (ignored by git) and read again after `/compact` or a resume, the session named and resumed with `claude --resume`, told what changed since, started fresh from the notes when its reads are stale, and forked to try a second layout; the result, `docs/rules.md`, where each rule is kept in each agent and the tests that see it refused, held to the code by `npm test` | [Context window](https://code.claude.com/docs/en/context-window), [CLI reference](https://code.claude.com/docs/en/cli-reference), [Effective context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) |
+| 30 | The team's MCP servers: a read-only studio server on stdio with the timetable and open tickets as resources and two tools whose descriptions say what they return, shared with GitHub's server in a committed `.mcp.json`, its token from `${STUDIO_GITHUB_TOKEN}`; one's own experiments in user scope | [MCP](https://code.claude.com/docs/en/mcp), [MCP resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources) |
 
 ## License
 

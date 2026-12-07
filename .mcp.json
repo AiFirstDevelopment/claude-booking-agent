@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "studio": {
+      "command": "npx",
+      "args": ["tsx", "src/studio-mcp.ts"],
+      "env": {
+        "STUDIO_NOW": "${STUDIO_NOW:-}"
+      }
+    },
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${STUDIO_GITHUB_TOKEN}"
+      }
+    }
+  }
+}
