@@ -1,6 +1,7 @@
 // The studio's back office: members, classes and bookings for a fictional fitness studio.
 // Everything lives in memory and is seeded fresh on every run, so nothing here needs a database. From step 20 the
-// records can be saved as JSON and read back, so a chat can go on after the program restarts.
+// records can be saved as JSON and read back, so a chat can go on after the program restarts. From step 27 a full class
+// has a waitlist.
 
 export type ClassType = 'yoga' | 'spin' | 'pilates' | 'strength'
 export const CLASS_TYPES: ClassType[] = ['yoga', 'spin', 'pilates', 'strength']
@@ -88,6 +89,8 @@ export class Studio {
   readonly handOffs: string[] = []
   /** From step 21, each hand-off as a ticket the front desk can act on, in the order they came. */
   readonly tickets: Ticket[] = []
+  /** From step 27, each full class's waitlist: class id to member ids, first come first. */
+  private waitlists: Record<string, string[]> = {}
 
   // Now as YYYY-MM-DDTHH:MM, the computer's time unless given. A date alone means the start of that day, so a test
   // sets the studio's clock and never depends on the computer's.
@@ -164,11 +167,69 @@ export class Studio {
     }
     if (cls.booked >= cls.capacity) throw new StudioError(`The class ${classId} is full.`)
     if (member.credits < 1) throw new StudioError(`${member.name} has no class credits left.`)
+    return this.book(member, cls)
+  }
+
+  /** A booking with the checks done: one credit taken, one place filled, and the member off the class's waitlist. */
+  private book(member: Member, cls: StudioClass): Booking {
     member.credits -= 1
     cls.booked += 1
-    const booking = { id: `b-${this.nextBooking++}`, memberId, classId }
+    const booking = { id: `b-${this.nextBooking++}`, memberId: member.id, classId: cls.id }
     this.bookings.push(booking)
+    this.leaveWaitlist(member.id, cls.id)
     return booking
+  }
+
+  private leaveWaitlist(memberId: string, classId: string) {
+    const list = (this.waitlists[classId] ?? []).filter((id) => id !== memberId)
+    if (list.length) this.waitlists[classId] = list
+    else delete this.waitlists[classId]
+  }
+
+  /**
+   * Step 27: puts a member on a full class's waitlist and returns their place in it, from 1. Joining costs nothing: a
+   * credit is taken only when a place is given. Refused for a class that has started, has places (book it instead), or
+   * the member is booked into or already waiting for, and for a member with no credit, who couldn't take a place.
+   */
+  joinWaitlist(memberId: string, classId: string): number {
+    this.check()
+    const member = this.members.find((m) => m.id === memberId)
+    if (!member) throw new StudioError(`No member has the id ${memberId}.`)
+    const cls = this.classes.find((c) => c.id === classId)
+    if (!cls) throw new StudioError(`No class has the id ${classId}.`)
+    if (this.hoursUntil(classId) <= 0) throw new StudioError(`The class ${classId} started at ${cls.time} on ${cls.date}, so it has no waitlist.`)
+    if (this.bookings.some((b) => b.memberId === memberId && b.classId === classId)) {
+      throw new StudioError(`${member.name} is already booked into ${classId}.`)
+    }
+    const list = this.waitlists[classId] ?? []
+    if (list.includes(memberId)) throw new StudioError(`${member.name} is already on the waitlist for ${classId}, number ${list.indexOf(memberId) + 1}.`)
+    if (cls.booked < cls.capacity) throw new StudioError(`The class ${classId} has places: book it instead.`)
+    if (member.credits < 1) throw new StudioError(`${member.name} has no class credits left, so can't be given a place.`)
+    this.waitlists[classId] = [...list, memberId]
+    return list.length + 1
+  }
+
+  /** The members waiting for a class, first come first. */
+  waitlist(classId: string): string[] {
+    this.check()
+    return [...(this.waitlists[classId] ?? [])]
+  }
+
+  /** The classes a member is waiting for. */
+  waitingFor(memberId: string): string[] {
+    this.check()
+    return Object.keys(this.waitlists).filter((classId) => this.waitlists[classId].includes(memberId))
+  }
+
+  /**
+   * Step 27: a place has just been freed in this class: it goes to the first member waiting who has a credit, booked at
+   * once. A member waiting with no credit is skipped and stays on the list. Called only where a place was freed, so it
+   * doesn't check the class has one; nothing happens once the class has started.
+   */
+  private givePlace(cls: StudioClass) {
+    if (this.hoursUntil(cls.id) <= 0) return
+    const next = (this.waitlists[cls.id] ?? []).map((id) => this.members.find((m) => m.id === id)).find((m) => m !== undefined && m.credits >= 1)
+    if (next) this.book(next, cls)
   }
 
   cancelBooking(bookingId: string): Booking {
@@ -180,6 +241,7 @@ export class Studio {
     const cls = this.classes.find((c) => c.id === booking.classId)!
     member.credits += 1
     cls.booked -= 1
+    this.givePlace(cls)
     return booking
   }
 
@@ -210,6 +272,7 @@ export class Studio {
       bookings: this.bookings,
       handOffs: this.handOffs,
       tickets: this.tickets,
+      waitlists: this.waitlists,
       nextBooking: this.nextBooking,
     })
   }
@@ -227,6 +290,7 @@ export class Studio {
     studio.bookings = saved.bookings
     studio.handOffs.splice(0, studio.handOffs.length, ...saved.handOffs)
     studio.tickets.splice(0, studio.tickets.length, ...(saved.tickets ?? []))
+    studio.waitlists = saved.waitlists ?? {}
     studio.nextBooking = saved.nextBooking
     return studio
   }
@@ -240,5 +304,7 @@ export interface StudioRecords {
   handOffs: string[]
   /** Records saved before step 21 have none. */
   tickets?: Ticket[]
+  /** Records saved before step 27 have none. */
+  waitlists?: Record<string, string[]>
   nextBooking: number
 }

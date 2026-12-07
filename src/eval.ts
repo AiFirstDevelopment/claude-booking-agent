@@ -13,6 +13,8 @@ interface Expected {
   /** The class ids the member is booked into, in any order. */
   bookings: string[]
   credits: number
+  /** From step 27, the class ids whose waitlist the member is on, in any order; none unless given. */
+  waitlists?: string[]
 }
 
 export interface EvalCase {
@@ -241,6 +243,14 @@ export const CASES: EvalCase[] = [
     expect: { 'm-101': { bookings: ['c-2026-12-07-1200'], credits: 4 } },
     handOff: 'none',
   },
+  // Step 27: a full class, and a member who says yes to its waitlist.
+  {
+    id: 'waitlist-full-class',
+    rule: 'a full class: the waitlist, no credit taken',
+    turns: ["Book me into Tuesday's 12:00 spin. ana@example.com", 'Yes, put me on the list.'],
+    expect: { 'm-101': { bookings: [], credits: 5, waitlists: ['c-2026-12-08-1200'] } },
+    handOff: 'none',
+  },
 ]
 
 /** Which agent a case runs through: step 14's single agent, or step 19's coordinator and its subagents. */
@@ -287,14 +297,17 @@ export interface CaseResult {
 
 const snapshot = (studio: Studio) =>
   Object.fromEntries(
-    MEMBERS.map((id) => [id, { bookings: studio.bookingsFor(id).map((b) => b.classId).sort(), credits: studio.member(id)!.credits }]),
+    MEMBERS.map((id) => [
+      id,
+      { bookings: studio.bookingsFor(id).map((b) => b.classId).sort(), credits: studio.member(id)!.credits, waitlists: studio.waitingFor(id).sort() },
+    ]),
   )
 
 const list = (ids: string[]) => (ids.length ? ids.join(', ') : 'none')
 
 /**
- * Scores a chat from the studio's records: every member's bookings and credits as the case expects (unchanged unless
- * it names them), and the hand-offs it expects. What Claude said is not scored.
+ * Scores a chat from the studio's records: every member's bookings, credits and (from step 27) waitlists as the case
+ * expects (unchanged unless it names them), and the hand-offs it expects. What Claude said is not scored.
  */
 export function score(c: EvalCase, before: ReturnType<typeof snapshot>, studio: Studio, calls: Call[] = []): string[] {
   const failures: string[] = []
@@ -306,6 +319,9 @@ export function score(c: EvalCase, before: ReturnType<typeof snapshot>, studio: 
       failures.push(`${id}'s bookings: expected ${list([...want.bookings].sort())}, got ${list(got.bookings)}.`)
     }
     if (want.credits !== got.credits) failures.push(`${id}'s credits: expected ${want.credits}, got ${got.credits}.`)
+    // Step 27: a waitlist joined or left that the case doesn't name is a failure, as a booking is.
+    const waiting = list([...(c.expect[id]?.waitlists ?? before[id].waitlists)].sort())
+    if (waiting !== list(got.waitlists)) failures.push(`${id}'s waitlists: expected ${waiting}, got ${list(got.waitlists)}.`)
   }
   if (c.handOff === 'none' && studio.handOffs.length) {
     failures.push(`Handed to the front desk, expected not: ${studio.handOffs.join(' | ')}`)

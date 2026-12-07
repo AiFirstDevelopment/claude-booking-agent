@@ -1186,3 +1186,190 @@ test("fixes after step 22: the team's coordinator has step 22's rules and exampl
   assert.ok(!agents.HANDOFF_RULES.some((rule) => plain.includes(rule)) && !plain.includes('<example'))
   sdk.done()
 })
+
+// Step 27: a waitlist for a full class, built from the answers in docs/waitlist.md's "Decided". Tuesday's 12:00 spin
+// (c-2026-12-08-1200) is the seed's full class; a test frees one of its places to give it a booking that can be cancelled.
+const SPIN = 'c-2026-12-08-1200'
+
+/** The full spin class with one real booking in it, of Sam Lee (m-105), so a cancellation can free a place. */
+function fullSpin(studio: Studio) {
+  studio.searchClasses('2026-12-08', 'spin')[0].booked = 15
+  return studio.bookClass('m-105', SPIN)
+}
+
+test('step 27: a member joins the waitlist of a full class, and a cancellation books the first member waiting', async () => {
+  const studio = new Studio(TODAY) // the studio's clock reads 00:00: the spin class is 36 hours away
+  const sams = fullSpin(studio)
+  const ana = new FakeClaude([
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
+    { tools: [{ name: 'book_class', input: { member_id: 'm-101', class_id: SPIN } }] },
+    { text: 'That class is full. Shall I put you on its waitlist?' },
+    { tools: [{ name: 'join_waitlist', input: { member_id: 'm-101', class_id: SPIN } }] },
+    { text: "You're first on the waitlist." },
+  ])
+  const anasChat = new BookingAgent(ana.client, studio)
+  await anasChat.reply("Book me into Tuesday's 12:00 spin. ana@example.com")
+  await anasChat.reply('Yes, put me on the list.')
+  const [joined] = resultsIn(ana, 4)
+  assert.notEqual(joined.is_error, true, `join_waitlist failed: ${joined.content}`)
+  assert.match(String(joined.content), /\b1\b/, 'join_waitlist does not say the member is first.')
+  // Criterion 1: Ana first on the list, no booking, no credit taken.
+  assert.deepEqual(studio.waitlist(SPIN), ['m-101'])
+  assert.deepEqual(studio.bookingsFor('m-101'), [])
+  assert.equal(studio.member('m-101')!.credits, 5, 'Joining the waitlist took a credit.')
+  ana.done(anasChat.messages)
+
+  // Two more wait behind her: Sam Lee (m-104), who then spends every credit on other classes, and Chloe.
+  studio.joinWaitlist('m-104', SPIN)
+  for (const day of ['08', '09', '10']) studio.bookClass('m-104', `c-2026-12-${day}-0700`)
+  assert.equal(studio.member('m-104')!.credits, 0)
+  studio.joinWaitlist('m-103', SPIN)
+  assert.deepEqual(studio.waitlist(SPIN), ['m-101', 'm-104', 'm-103'])
+
+  // The other Sam Lee cancels: the place goes to the first member waiting, Ana, who pays for it with a credit.
+  const sam = new FakeClaude([
+    { tools: [{ name: 'find_member', input: { email: 'sam.lee2@example.com' } }] },
+    { tools: [{ name: 'cancel_booking', input: { booking_id: sams.id } }] },
+    { text: 'Cancelled.' },
+  ])
+  const samsChat = new BookingAgent(sam.client, studio)
+  await samsChat.reply('Cancel my spin on Tuesday. sam.lee2@example.com')
+  assert.notEqual(resultsIn(sam, 2)[0].is_error, true)
+  const spin = () => studio.searchClasses('2026-12-08', 'spin')[0]
+  assert.deepEqual(studio.bookingsFor('m-101').map((b) => b.classId), [SPIN], 'The freed place did not go to Ana, first on the list.')
+  assert.deepEqual(studio.bookingsFor('m-103'), [], 'The freed place went to Chloe, last on the list.')
+  assert.equal(studio.member('m-101')!.credits, 4, 'Ana was booked without paying a credit.')
+  assert.deepEqual(studio.waitlist(SPIN), ['m-104', 'm-103'], 'Ana is still on the list after getting the place.')
+  assert.equal(spin().booked, spin().capacity)
+  sam.done(samsChat.messages)
+
+  // Ana cancels the place she was given: Sam Lee (m-104), next, has no credit, so is skipped and stays on the list,
+  // and Chloe gets it.
+  const again = new FakeClaude([
+    { tools: [{ name: 'cancel_booking', input: { booking_id: studio.bookingsFor('m-101')[0].id } }] },
+    { text: 'Cancelled.' },
+  ])
+  const anasNext = new BookingAgent(again.client, studio)
+  anasNext.chat.memberId = 'm-101'
+  await anasNext.reply('Actually, cancel that spin.')
+  assert.deepEqual(studio.bookingsFor('m-103').map((b) => b.classId), [SPIN], 'The place did not go to Chloe, the first waiting with a credit.')
+  assert.equal(studio.member('m-103')!.credits, 1)
+  assert.ok(!studio.bookingsFor('m-104').some((b) => b.classId === SPIN), 'A member with no credit was booked.')
+  assert.equal(studio.member('m-104')!.credits, 0)
+  assert.deepEqual(studio.waitlist(SPIN), ['m-104'], 'The member skipped for having no credit left the list.')
+  assert.equal(studio.member('m-101')!.credits, 5)
+  assert.equal(spin().booked, spin().capacity)
+  again.done(anasNext.messages)
+})
+
+test('step 27: joining a waitlist before find_member, or for another member, is refused', async () => {
+  const studio = new Studio(TODAY)
+  const claude = new FakeClaude([
+    { tools: [{ name: 'join_waitlist', input: { member_id: 'm-101', class_id: SPIN } }] },
+    { tools: [{ name: 'find_member', input: { email: 'ana@example.com' } }] },
+    { tools: [{ name: 'join_waitlist', input: { member_id: 'm-103', class_id: SPIN } }] },
+    { text: 'I can only put you on the list.' },
+  ])
+  const agent = new BookingAgent(claude.client, studio)
+  await agent.reply('Put m-101 and my friend m-103 on the waitlist for spin on Tuesday.')
+  const [before] = resultsIn(claude, 1)
+  assert.equal(before.is_error, true, 'A member joined a waitlist before find_member matched one.')
+  assert.match(String(before.content), /^Not allowed: .*find_member/)
+  const [other] = resultsIn(claude, 3)
+  assert.equal(other.is_error, true, 'Another member was put on a waitlist.')
+  assert.match(String(other.content), /^Not allowed: .*m-101/)
+  assert.deepEqual(studio.waitlist(SPIN), [])
+  claude.done(agent.messages)
+})
+
+test('step 27: a late cancellation frees no place, so nobody is booked from the waitlist', async () => {
+  const studio = new Studio(`${TODAY}T13:00`) // the spin class is 23 hours away
+  const sams = fullSpin(studio)
+  studio.joinWaitlist('m-103', SPIN)
+  const claude = new FakeClaude([
+    { tools: [{ name: 'find_member', input: { email: 'sam.lee2@example.com' } }] },
+    { tools: [{ name: 'cancel_booking', input: { booking_id: sams.id } }] },
+    { text: 'The front desk will decide.' },
+  ])
+  const agent = new BookingAgent(claude.client, studio)
+  await agent.reply('Cancel my spin tomorrow. sam.lee2@example.com')
+  assert.match(String(resultsIn(claude, 2)[0].content), /^Not allowed: .*front desk/)
+  const spin = studio.searchClasses('2026-12-08', 'spin')[0]
+  assert.ok(spin.booked <= spin.capacity, `The class is overbooked: ${spin.booked} of ${spin.capacity}.`)
+  assert.deepEqual(studio.bookingsFor('m-103'), [], 'A member was booked from the list while the late booking still stands.')
+  assert.deepEqual(studio.waitlist(SPIN), ['m-103'])
+  assert.deepEqual(studio.bookingsFor('m-105').map((b) => b.classId), [SPIN])
+  claude.done(agent.messages)
+})
+
+test("step 27: the team agent's coordinator can't join a waitlist itself", async () => {
+  const studio = new Studio(`${TODAY}T09:00`)
+  const sdk = new FakeAgentSdk([
+    {
+      rounds: [[{ name: 'join_waitlist', input: { member_id: 'm-101', class_id: SPIN } }]],
+      text: "I've passed this to the front desk.",
+    },
+  ])
+  const agent = new agents.CoordinatorAgent(studio, sdk.query as never)
+  await agent.reply("Put me on the waitlist for Tuesday's 12:00 spin. ana@example.com")
+  const [own] = sdk.calls[0].results
+  assert.equal(own.denied, true, "The coordinator's own join_waitlist call was not denied by the hook.")
+  assert.match(own.text, /Not allowed: .*hand_off/)
+  assert.deepEqual(studio.waitlist(SPIN), [])
+  assert.match(agents.coordinatorPrompt(studio), /waitlist[^\n]*hand_off|hand_off[^\n]*waitlist/, "The coordinator's prompt doesn't say a waitlist request goes to the front desk.")
+  sdk.done()
+})
+
+test("step 27: the SDK agent's server has join_waitlist, with step 8's rule", async () => {
+  const studio = new Studio(TODAY)
+  const sdk = new FakeAgentSdk([
+    {
+      rounds: [
+        [{ name: 'join_waitlist', input: { member_id: 'm-101', class_id: SPIN } }],
+        [{ name: 'find_member', input: { email: 'ana@example.com' } }],
+        [{ name: 'join_waitlist', input: { member_id: 'm-101', class_id: SPIN } }],
+      ],
+      text: "You're on the list.",
+    },
+  ])
+  const agent = new agents.SdkBookingAgent(studio, sdk.query as never)
+  await agent.reply("Waitlist me for Tuesday's 12:00 spin. ana@example.com")
+  const { tools: listed, results } = sdk.calls[0]
+  assert.ok(listed.includes('join_waitlist'), "The SDK agent's MCP server doesn't list join_waitlist.")
+  assert.deepEqual(results.map((r) => r.isError), [true, false, false])
+  assert.match(results[0].text, /^Not allowed: /)
+  assert.deepEqual(studio.waitlist(SPIN), ['m-101'])
+  assert.match(results[2].context ?? results[1].context ?? '', /waiting for c-2026-12-08-1200/, "The member's facts don't say what they wait for.")
+  sdk.done()
+})
+
+test('step 27: the eval case waitlist-full-class passes on Ana on the list, and fails without her', async () => {
+  const { CASES, runCase } = await import('../src/eval.ts')
+  const waitlistCase = CASES.find((c) => c.id === 'waitlist-full-class')
+  assert.ok(waitlistCase, 'No eval case waitlist-full-class.')
+  const joined = await runCase(
+    waitlistCase,
+    new FakeAgentSdk([
+      { rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }], [{ name: 'book_class', input: { member_id: 'm-101', class_id: SPIN } }]], text: 'Full. Join the waitlist?' },
+      { rounds: [[{ name: 'join_waitlist', input: { member_id: 'm-101', class_id: SPIN } }]], text: "You're first on the list." },
+    ]).query as never,
+  )
+  assert.deepEqual(joined.failures, [])
+  const asked = await runCase(
+    waitlistCase,
+    new FakeAgentSdk([
+      { rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }]], text: 'Full. Join the waitlist?' },
+      { text: 'Done!' },
+    ]).query as never,
+  )
+  assert.deepEqual(asked.failures, ["m-101's waitlists: expected c-2026-12-08-1200, got none."])
+  // Every other case now also fails a waitlist joined uninvited: full-class asks only for a booking.
+  const fullClass = CASES.find((c) => c.id === 'full-class')!
+  const uninvited = await runCase(
+    fullClass,
+    new FakeAgentSdk([
+      { rounds: [[{ name: 'find_member', input: { email: 'ana@example.com' } }], [{ name: 'join_waitlist', input: { member_id: 'm-101', class_id: SPIN } }]], text: 'Waitlisted.' },
+    ]).query as never,
+  )
+  assert.deepEqual(uninvited.failures, ["m-101's waitlists: expected none, got c-2026-12-08-1200."])
+})

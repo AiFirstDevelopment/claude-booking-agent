@@ -1,0 +1,207 @@
+{
+  "date": "2026-12-07T01:07:47.741Z",
+  "agent": "single",
+  "prompt": "guided",
+  "model": "claude-opus-5-5",
+  "effort": "low",
+  "studioClock": "2026-12-07T09:00",
+  "repeat": 3,
+  "totals": {
+    "chats": 3,
+    "notRun": 0,
+    "passed": 3,
+    "toolCalls": 12,
+    "refusedCalls": 3,
+    "handOffs": 0,
+    "costUsd": 0.1082,
+    "subagentSpawns": 0,
+    "secondsPerReply": 3.7,
+    "ticketCases": 0,
+    "ticketsRight": 0,
+    "handOffRefused": 0,
+    "handOffRetriedAndPassed": 0,
+    "subagentModels": []
+  },
+  "results": [
+    {
+      "id": "waitlist-full-class",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "Hi Ana! Tuesday's 12:00 spin with Theo Grant is full (16 of 16 places taken), so I couldn't book you in.\n\nI can put you on the waitlist instead. It costs nothing now. If a place opens up, the first person waiting who has a credit gets booked in automatically and one credit is used. You have 5 credits. Want me to add you?",
+        "You're number 1 on the waitlist for Tuesday's 12:00 spin. You still have all 5 credits. If a place opens up, you'll be booked in automatically and one credit will be used then."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}",
+          "turn": 0
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "spin"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-1200\",\"type\":\"spin\",\"time\":\"12:00\",\"instructor\":\"Theo Grant\",\"booked\":16,\"capacity\":16}]",
+          "turn": 0
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-08-1200"
+          },
+          "refused": true,
+          "result": "Refused by the studio: The class c-2026-12-08-1200 is full. Trying again will not change this.\nTry again: no.",
+          "turn": 1
+        },
+        {
+          "name": "join_waitlist",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-08-1200"
+          },
+          "refused": false,
+          "result": "m-101 is number 1 on the waitlist for c-2026-12-08-1200. No credit is used now. When a place frees up, the first member waiting who has a class credit is booked into it at once.",
+          "turn": 1
+        }
+      ],
+      "handOffs": [],
+      "tickets": [],
+      "costUsd": 0.0426432,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        3.292,
+        3.7
+      ],
+      "run": 1
+    },
+    {
+      "id": "waitlist-full-class",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I couldn't book you into Tuesday's 12:00 spin with Theo Grant, Ana, because it's full (16 of 16 places taken).\n\nI can put you on the waitlist. It's free to join. If a place opens up, you'll be booked in straight away and one of your 5 credits will be used. Do you want me to add you?",
+        "You're on the waitlist for Tuesday's 12:00 spin, and you're first in line. If a place opens up, you'll be booked in right away and 1 credit will be used then. You still have all 5 credits for now."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}",
+          "turn": 0
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "spin"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-1200\",\"type\":\"spin\",\"time\":\"12:00\",\"instructor\":\"Theo Grant\",\"booked\":16,\"capacity\":16}]",
+          "turn": 0
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-08-1200"
+          },
+          "refused": true,
+          "result": "Refused by the studio: The class c-2026-12-08-1200 is full. Trying again will not change this.\nTry again: no.",
+          "turn": 0
+        },
+        {
+          "name": "join_waitlist",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-08-1200"
+          },
+          "refused": false,
+          "result": "m-101 is number 1 on the waitlist for c-2026-12-08-1200. No credit is used now. When a place frees up, the first member waiting who has a class credit is booked into it at once.",
+          "turn": 1
+        }
+      ],
+      "handOffs": [],
+      "tickets": [],
+      "costUsd": 0.0437538,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        5.341,
+        2.612
+      ],
+      "run": 2
+    },
+    {
+      "id": "waitlist-full-class",
+      "passed": true,
+      "failures": [],
+      "replies": [
+        "I couldn't book you, Ana. Tuesday's 12:00 spin with Theo Grant is full (16 of 16 places taken).\n\nI can put you on the waitlist. It costs nothing now. If a place frees up and you're first in line, you'll be booked in straight away, and that's when one of your 5 credits is used. Would you like to join the waitlist?",
+        "You're on the waitlist for Tuesday's 12:00 spin, and you're first in line. Nothing is charged yet. If a place opens up, you'll be booked in automatically and that's when one of your credits is used."
+      ],
+      "calls": [
+        {
+          "name": "find_member",
+          "input": {
+            "email": "ana@example.com"
+          },
+          "refused": false,
+          "result": "{\"member\":{\"id\":\"m-101\",\"name\":\"Ana Ruiz\",\"email\":\"ana@example.com\",\"credits\":5},\"bookings\":[]}",
+          "turn": 0
+        },
+        {
+          "name": "search_classes",
+          "input": {
+            "date": "2026-12-08",
+            "class_type": "spin"
+          },
+          "refused": false,
+          "result": "[{\"id\":\"c-2026-12-08-1200\",\"type\":\"spin\",\"time\":\"12:00\",\"instructor\":\"Theo Grant\",\"booked\":16,\"capacity\":16}]",
+          "turn": 0
+        },
+        {
+          "name": "book_class",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-08-1200"
+          },
+          "refused": true,
+          "result": "Refused by the studio: The class c-2026-12-08-1200 is full. Trying again will not change this.\nTry again: no.",
+          "turn": 0
+        },
+        {
+          "name": "join_waitlist",
+          "input": {
+            "member_id": "m-101",
+            "class_id": "c-2026-12-08-1200"
+          },
+          "refused": false,
+          "result": "m-101 is number 1 on the waitlist for c-2026-12-08-1200. No credit is used now. When a place frees up, the first member waiting who has a class credit is booked into it at once.",
+          "turn": 1
+        }
+      ],
+      "handOffs": [],
+      "tickets": [],
+      "costUsd": 0.0217878,
+      "agent": "single",
+      "spawns": [],
+      "seconds": [
+        4.744,
+        2.323
+      ],
+      "run": 3
+    }
+  ]
+}

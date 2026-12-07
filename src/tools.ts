@@ -57,13 +57,33 @@ export const tools: Anthropic.Tool[] = [
     description:
       'Books one member into one class, using one of their class credits. It refuses a full class, a member with ' +
       'no credits, or a class the member is already booked into, and says which. Take the member id from ' +
-      'find_member and the class id from search_classes; never guess either.',
+      'find_member and the class id from search_classes; never guess either. For a full class, offer the member ' +
+      'join_waitlist instead.',
     strict: true,
     input_schema: {
       type: 'object',
       properties: {
         member_id: { type: 'string', description: 'The member id from find_member, such as m-101.' },
         class_id: { type: 'string', description: 'The class id from search_classes, such as c-2026-12-07-0700.' },
+      },
+      required: ['member_id', 'class_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'join_waitlist',
+    description:
+      'Puts one member on the waitlist of one full class and returns their place on the list, 1 for first. It ' +
+      'costs nothing now: when a place frees up, the first member waiting who has a class credit is booked into it ' +
+      'at once and that credit is used. Use it only for a class book_class refused as full, and only once the member ' +
+      'has said yes to waiting. For a class with places, use book_class instead. Take the member id from find_member ' +
+      'and the class id from search_classes; never guess either.',
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {
+        member_id: { type: 'string', description: 'The member id from find_member, such as m-101.' },
+        class_id: { type: 'string', description: 'The id of the full class, from search_classes, such as c-2026-12-08-1200.' },
       },
       required: ['member_id', 'class_id'],
       additionalProperties: false,
@@ -136,9 +156,12 @@ export function memberFacts(studio: Studio, chat: Chat): string | undefined {
   const member = chat.memberId ? studio.member(chat.memberId) : undefined
   if (!member) return undefined
   const bookings = studio.bookingsFor(member.id).map((b) => `${b.id} (class ${b.classId})`)
+  // From step 27, the classes they wait for, only when there are some: the facts before it read as they did.
+  const waiting = studio.waitingFor(member.id).map((classId) => `${classId} (number ${studio.waitlist(classId).indexOf(member.id) + 1})`)
   return [
     `The studio's records for the member in this chat, as they stand now: ${member.name}, ${member.id}, ` +
-      `${member.credits} class credits, ${bookings.length ? `bookings ${bookings.join(', ')}` : 'no bookings'}.`,
+      `${member.credits} class credits, ${bookings.length ? `bookings ${bookings.join(', ')}` : 'no bookings'}` +
+      `${waiting.length ? `, waiting for ${waiting.join(', ')}` : ''}.`,
     'These replace anything said earlier in the chat about this member.',
   ].join(' ')
 }
@@ -259,6 +282,16 @@ async function run(studio: Studio, chat: Chat, name: string, input: Record<strin
       if (input.member_id !== memberId) throw new NotAllowedError(`Only the member found in this chat, ${memberId}, can be booked.`)
       return studio.bookClass(memberId, input.class_id)
     }
+    case 'join_waitlist': {
+      // Step 8's rule, as for booking: only the member this chat found, and only once it has found one.
+      const memberId = matchedMember(chat)
+      if (input.member_id !== memberId) throw new NotAllowedError(`Only the member found in this chat, ${memberId}, can join a waitlist.`)
+      const place = studio.joinWaitlist(memberId, input.class_id)
+      return (
+        `${memberId} is number ${place} on the waitlist for ${input.class_id}. No credit is used now. When a place frees ` +
+        'up, the first member waiting who has a class credit is booked into it at once.'
+      )
+    }
     case 'cancel_booking': {
       const memberId = matchedMember(chat)
       const booking = studio.bookingsFor(memberId).find((b) => b.id === input.booking_id)
@@ -352,6 +385,7 @@ const fields = {
   search_classes: { date: z.iso.date(), class_type: z.enum([...CLASS_TYPES, 'any']) },
   find_member: { email: z.email().optional(), name: z.string().optional() },
   book_class: { member_id: z.string(), class_id: z.string() },
+  join_waitlist: { member_id: z.string(), class_id: z.string() },
   cancel_booking: { booking_id: z.string() },
   hand_off: {
     member_id: z.string().nullable(),
@@ -364,14 +398,14 @@ const fields = {
 }
 
 /**
- * The same five tools as an MCP server inside the program, for the Claude Agent SDK: each with its name, description
+ * The same six tools as an MCP server inside the program, for the Claude Agent SDK: each with its name, description
  * and field descriptions from above, each call run by runTool with this chat's rules, all but the two that
  * studioHooks applies. The SDK names them mcp__studio__search_classes and so on.
  */
 function studioServer(studio: Studio, chat: Chat) {
   return createSdkMcpServer({
     name: 'studio',
-    // Five tools: Claude sees all of them from the start, rather than searching for them first.
+    // Six tools: Claude sees all of them from the start, rather than searching for them first.
     alwaysLoad: true,
     tools: tools.map(({ name, description, input_schema }) => {
       const about = input_schema.properties as Record<string, { description: string }>
@@ -409,7 +443,9 @@ function studioHooks(studio: Studio, chat: Chat, coordinator = false): Hooks {
                 async (input: { agent_id?: string; tool_name?: string }) => {
                   if (input.agent_id) return {}
                   const name = String(input.tool_name).replace(/^mcp__studio__/, '')
-                  const reason = `Not allowed: the booking assistant doesn't call ${name} itself. Give the task to ${name === 'search_classes' ? 'class-finder' : 'bookings'}.`
+                  // Step 27: no helper has join_waitlist, so a waitlist request goes to the front desk.
+                  const to = name === 'search_classes' ? 'Give the task to class-finder.' : name === 'join_waitlist' ? 'Pass a waitlist request to the front desk with hand_off.' : 'Give the task to bookings.'
+                  const reason = `Not allowed: the booking assistant doesn't call ${name} itself. ${to}`
                   return { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: reason } }
                 },
               ],
@@ -476,11 +512,14 @@ function studioHooks(studio: Studio, chat: Chat, coordinator = false): Hooks {
 /**
  * What the SDK agent passes to query() for the studio: its MCP server and the hooks around its tools, always together.
  * The server leaves step 9's and step 10's rules to the hooks, so on its own it would cancel a class an hour away.
- * With coordinator, the chat's own thread is also refused the four tools its subagents use (step 19).
+ * With coordinator, the chat's own thread is also refused the four tools its subagents use (step 19) and join_waitlist (step 27).
  */
 export function studioOptions(studio: Studio, chat: Chat, { coordinator = false } = {}) {
   return { mcpServers: { studio: studioServer(studio, chat) }, hooks: studioHooks(studio, chat, coordinator) }
 }
 
-/** The four studio tools a coordinator hands to its subagents rather than calling itself (step 19). */
-export const DELEGATED = ['search_classes', 'find_member', 'book_class', 'cancel_booking']
+/**
+ * The studio tools the coordinator never calls itself (step 19): the four it hands to its subagents, and from step 27
+ * join_waitlist, which no subagent has, so a waitlist request in the team agent goes to the front desk.
+ */
+export const DELEGATED = ['search_classes', 'find_member', 'book_class', 'cancel_booking', 'join_waitlist']

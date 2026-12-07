@@ -2,7 +2,7 @@
 
 A booking agent for Juniper Street Studio, a fictional fitness studio: members chat with it to find, book and cancel
 classes. TypeScript on Node, the Claude API (`@anthropic-ai/sdk`) and the Claude Agent SDK
-(`@anthropic-ai/claude-agent-sdk`). The studio and its records are `src/studio.ts`; the five tools and their rules
+(`@anthropic-ai/claude-agent-sdk`). The studio and its records are `src/studio.ts`; the six tools and their rules
 `src/tools.ts`; the agents `src/agent.ts`; the live eval `src/eval.ts`; the website `src/web.ts`.
 
 ## Commands

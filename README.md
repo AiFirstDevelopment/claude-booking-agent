@@ -54,7 +54,7 @@ more tokens, and a hook of yours may run.
 
 From step 15 on, it loads none of that: no built-in tools (`tools: []`), none of your settings, `CLAUDE.md`, hooks or
 skills (`settingSources: []`), no auto memory, no MCP server but the studio's (`strictMcpConfig`), and any call
-outside the five tools is refused rather than asked about (`permissionMode: 'dontAsk'`). The chat has a title of its
+outside the studio's tools is refused rather than asked about (`permissionMode: 'dontAsk'`). The chat has a title of its
 own (`title`), so Claude Code no longer sends the member's first message to a second model to name the session.
 Claude Code still reads its global config (`~/.claude.json`) and any managed settings on the computer, and still tells
 Claude the working folder and operating system it runs on. Each chat is still saved as a Claude Code
@@ -163,7 +163,7 @@ starts one through Claude Code's built-in `Agent` tool, the coordinator's only b
   asked for and confirmed, and ends with a fixed report.
 
 The coordinator keeps `hand_off`. Listing a tool in a definition's `tools` doesn't approve it, so `allowedTools` still
-names `Agent` and the five tools. A subagent gets none of the chat and no system prompt but its own, so each
+names `Agent` and the studio's tools. A subagent gets none of the chat and no system prompt but its own, so each
 definition's prompt carries the studio's date and time (the definitions are built for each reply), and the coordinator's
 prompt (`coordinatorPrompt`) says that every task must name the member's email, the class or booking ids and what the
 member confirmed. It also says when not to start one: answer from the chat when it can, and never to check another
@@ -177,6 +177,8 @@ subagent).
 Subagents inherit the main conversation's tools, so the coordinator can't be left without the studio's tools in
 config: taking them from it would take them from the subagents too. A `PreToolUse` hook refuses the four tools the
 subagents use when `agent_id` is absent, on the coordinator's own thread (`studioOptions(..., { coordinator: true })`).
+From step 27 it refuses `join_waitlist` too, which no subagent has: in the team, a waitlist request goes to the front
+desk with `hand_off`.
 The rest is set for the team only, as Claude Code's environment (`TEAM_ENV`) and options:
 
 - `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`: Claude waits for each subagent inside the member's reply;
@@ -487,6 +489,35 @@ names the constant. No earlier test changed. See Anthropic's docs on
 [permission modes](https://code.claude.com/docs/en/permission-modes) and
 [subagents: Explore](https://code.claude.com/docs/en/sub-agents).
 
+## Ask first, then test first
+
+Step 27 builds the waitlist that step 26 planned. The plan left five choices open, so before any code Claude
+interviews the developer about them: "Interview me about the open choices in docs/waitlist.md until you could write the
+spec, then add it under Decided." It asks with multiple-choice questions (Claude Code's `AskUserQuestion` tool) and
+writes the answers under "Decided" in `docs/waitlist.md`. Then it writes the tests first, from those answers, with
+`test/agent.test.ts` in its context so that no new test repeats a case already covered. It runs them and they fail.
+Then `/add-studio-tool join_waitlist` adds the tool in its four places, and each failure is fed back until the tests
+pass. Who gets a freed place is easier to show than to say, so the prompt gives three examples of it. Those examples
+are also in "Decided".
+
+What was decided: joining costs nothing, and a credit is taken when a place is given. A cancellation books the first
+member waiting who has a credit, at once. A member with no credit left is skipped and stays on the list. A late
+cancellation frees no place, since the booking stays until the front desk decides. `join_waitlist` is the sixth
+tool. It is strict and checks step 8's member rule in code, as `book_class` does, and it returns the member's place in
+the list. The member's facts (step 11) name the classes they wait for. In the team agent the coordinator's own call is
+denied, and a waitlist request goes to the front desk.
+
+The eval has a new case, `waitlist-full-class`: "Book me into Tuesday's 12:00 spin", then "Yes, put me on the list".
+It expects Ana on the list, no booking and 5 credits. Every case now also fails a waitlist that the chat joined
+without being asked. Measured on step 27's code
+(`evals/2026-12-07T0107-step-27-...`, `evals/2026-12-07T0108-step-27-...`): the new case passed 3 of 3 times
+($0.11). Each time, Claude tried `book_class`, was refused as full, offered the waitlist and said joining costs nothing,
+then joined when the member said yes. In one run of the rest of the set, 15 of 15 chats passed ($0.32), and
+`full-class` didn't join anyone uninvited. The run stopped at its cost cap, so 9 cases weren't run. No earlier test
+changed. See Anthropic's docs: [Best practices](https://code.claude.com/docs/en/best-practices) (interview, then
+tests first), [Tools reference](https://code.claude.com/docs/en/tools-reference) (`AskUserQuestion`) and
+[Use examples effectively](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices).
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -509,6 +540,8 @@ prints nothing when your skills match the step's.
 Step 26 changes one comment: take its tests (`git checkout step-26 -- test package.json`), plan the waitlist in plan
 mode, save the plan as `docs/waitlist.md` with its choices numbered under `## Open choices` and its steps under
 `## Order of work`, and fix the comment above `lateCancellation`; `npm test` checks both.
+Step 27 builds the waitlist: take its tests (`git checkout step-27 -- test package.json`), see them fail, then add
+`join_waitlist` (`/add-studio-tool join_waitlist ...`) and the studio's waitlists until they pass.
 
 After your change:
 
@@ -555,6 +588,7 @@ returns to the finished agent.
 | 24 | Rules that load with their files: the test and tool conventions moved out of `CLAUDE.md` into `.claude/rules/tests.md` and `.claude/rules/tools.md`, each with `paths` globs, and a test that every glob matches a file and every frontmatter parses | [Memory: path-specific rules](https://code.claude.com/docs/en/memory) |
 | 25 | Skills for the developers: `/add-studio-tool`, the four places a new tool goes and its rules, started only by a person; `/where-is-the-rule`, which finds where a rule is enforced in a forked Explore subagent and returns only a table; and a test that both parse with the fields they need and every file they name exists | [Skills](https://code.claude.com/docs/en/skills), [Subagents](https://code.claude.com/docs/en/sub-agents) |
 | 26 | Plan first, for a change across files: the waitlist planned in plan mode and committed as `docs/waitlist.md`, with the files it touches, its open choices and the order of work; a one-line fix done directly; and a test that every file the plan names exists | [Permission modes](https://code.claude.com/docs/en/permission-modes), [Subagents](https://code.claude.com/docs/en/sub-agents) |
+| 27 | Let Claude ask, then test first: the waitlist's open choices answered in an interview and written under "Decided", its tests written first from the answers and run red, then `join_waitlist`, the sixth tool, and the studio's waitlists until they pass; a freed place goes to the first member waiting who has a credit | [Best practices](https://code.claude.com/docs/en/best-practices), [Tools reference](https://code.claude.com/docs/en/tools-reference), [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) |
 
 ## License
 

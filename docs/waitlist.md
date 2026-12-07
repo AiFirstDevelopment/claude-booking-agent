@@ -67,3 +67,35 @@ queue.
 4. `src/agent.ts`: the prompts and comments.
 5. `src/eval.ts`: the new case (not run in this step).
 6. `CLAUDE.md`, `README.md`; `npm test` green; one commit, tagged.
+
+## Decided
+
+Step 27's answers to the open choices, from Claude's interview before any code. Each is in `src/studio.ts` or
+`src/tools.ts` and has a test.
+
+1. **A place freed by a late cancellation.** None is freed: the booking stays until the front desk decides, so nobody
+   is booked from the list. If the desk cancels it, the place goes to the list like any other. Places are given right
+   up to the start of the class; once it has started, nobody is booked from the list.
+2. **Whether joining costs a credit.** No. The credit is taken when the place is given. A member with no credit can't
+   join. A member who joined and has since spent their credits is skipped and stays on the list.
+3. **How long a member has to accept.** No time to accept: the first member waiting who has a credit is booked at once.
+   There is no clock-driven expiry.
+4. **Telling the member who got the place.** Nothing is sent (a non-goal). The booking is in their bookings and facts
+   the next time they chat.
+5. **Leaving the list.** No tool for it: `join_waitlist` is the one new tool. Booking the class takes a member off its
+   list. There is no length limit, and `join_waitlist` returns the member's place, 1 for first.
+
+Who gets a freed place, as examples:
+
+- List Ana (5 credits), Sam (0), Chloe (2); a place frees: Ana is booked and pays a credit; the list is Sam, Chloe.
+- List Sam (0), Chloe (2); a place frees: Sam is skipped and stays; Chloe is booked; the list is Sam.
+- List Chloe (2); a booking 23 hours away is cancelled: the front desk gets it, nobody is booked, the list is Chloe.
+
+The invariant above holds for every member who could take a place. A member waiting with no credit doesn't hold one, so
+a class whose only waiting members have no credit can have a free place, and anyone with a credit may book it.
+
+`find_member`'s result is unchanged (the member and their bookings); the member's facts (step 11) name the classes
+they wait for, with their place.
+
+In the team agent (`BOOKING_AGENT=team`), the coordinator never calls `join_waitlist` (a hook denies it) and no helper
+has it. A waitlist request goes to the front desk with `hand_off`.

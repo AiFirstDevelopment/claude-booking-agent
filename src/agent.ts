@@ -372,7 +372,7 @@ export class SdkBookingAgent {
       // The studio's MCP server, and hooks around its tools for step 9's late cancellations, step 10's trim and
       // step 11's member facts: one function gives both, so the server never runs without its rules.
       ...studioOptions(this.studio, this.chat, { coordinator: this.coordinates }),
-      // The studio's five tools run without asking; any other call is refused, never asked about.
+      // The studio's six tools run without asking; any other call is refused, never asked about.
       allowedTools: tools.map((t) => `mcp__studio__${t.name}`),
       permissionMode: 'dontAsk',
       maxTurns: MAX_TOOL_ROUNDS,
@@ -499,7 +499,8 @@ export const coordinatorPrompt = (studio: Studio, { prompt = 'guided' }: { promp
     'You have two helpers, started with the Agent tool. class-finder searches the timetable. bookings finds the member',
     'by email and books or cancels for them. You never call search_classes, find_member, book_class or',
     'cancel_booking yourself. hand_off is yours: use it when the member asks for a person or for something the tools',
-    'cannot do.',
+    'cannot do. Neither helper can put a member on a waitlist, and you never call join_waitlist:',
+    'pass a waitlist request to the front desk with hand_off.',
     'A helper sees nothing of this chat: only the task you write. So every task names what it needs: the dates and',
     "class type to search; the member's email, the class or booking ids, and what the member asked for and confirmed.",
     'Answer from the chat so far when you can, without a helper. Start a helper only for work the chat has not done,',
