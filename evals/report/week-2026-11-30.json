@@ -1,0 +1,2546 @@
+{
+  "week": "2026-11-30",
+  "now": "2026-12-07T08:00",
+  "records": {
+    "members": [
+      {
+        "id": "m-101",
+        "name": "Ana Ruiz",
+        "email": "ana@example.com",
+        "credits": 4
+      },
+      {
+        "id": "m-102",
+        "name": "Ben Okafor",
+        "email": "ben@example.com",
+        "credits": 0
+      },
+      {
+        "id": "m-103",
+        "name": "Chloe Park",
+        "email": "chloe@example.com",
+        "credits": 1
+      },
+      {
+        "id": "m-104",
+        "name": "Sam Lee",
+        "email": "sam.lee@example.com",
+        "credits": 5
+      },
+      {
+        "id": "m-105",
+        "name": "Sam Lee",
+        "email": "sam.lee2@example.com",
+        "credits": 2
+      },
+      {
+        "id": "m-106",
+        "name": "Priya Nair",
+        "email": "priya.nair@example.com",
+        "credits": 7
+      },
+      {
+        "id": "m-107",
+        "name": "Tom Becker",
+        "email": "tom.becker@example.com",
+        "credits": 1
+      },
+      {
+        "id": "m-108",
+        "name": "Lucia Moreno",
+        "email": "lucia.moreno@example.com",
+        "credits": 8
+      },
+      {
+        "id": "m-109",
+        "name": "Jonah Fields",
+        "email": "jonah.fields@example.com",
+        "credits": 7
+      },
+      {
+        "id": "m-110",
+        "name": "Aisha Bello",
+        "email": "aisha.bello@example.com",
+        "credits": 8
+      },
+      {
+        "id": "m-111",
+        "name": "Owen Marsh",
+        "email": "owen.marsh@example.com",
+        "credits": 0
+      },
+      {
+        "id": "m-112",
+        "name": "Hana Sato",
+        "email": "hana.sato@example.com",
+        "credits": 8
+      },
+      {
+        "id": "m-113",
+        "name": "Diego Alvarez",
+        "email": "diego.alvarez@example.com",
+        "credits": 9
+      },
+      {
+        "id": "m-114",
+        "name": "Grace Liu",
+        "email": "grace.liu@example.com",
+        "credits": 7
+      },
+      {
+        "id": "m-115",
+        "name": "Felix Wagner",
+        "email": "felix.wagner@example.com",
+        "credits": 9
+      },
+      {
+        "id": "m-116",
+        "name": "Nora Quinn",
+        "email": "nora.quinn@example.com",
+        "credits": 9
+      },
+      {
+        "id": "m-117",
+        "name": "Ravi Shah",
+        "email": "ravi.shah@example.com",
+        "credits": 1
+      },
+      {
+        "id": "m-118",
+        "name": "Elena Petrova",
+        "email": "elena.petrova@example.com",
+        "credits": 2
+      },
+      {
+        "id": "m-119",
+        "name": "Marcus Hale",
+        "email": "marcus.hale@example.com",
+        "credits": 0
+      },
+      {
+        "id": "m-120",
+        "name": "Zoe Adams",
+        "email": "zoe.adams@example.com",
+        "credits": 6
+      },
+      {
+        "id": "m-121",
+        "name": "Kofi Mensah",
+        "email": "kofi.mensah@example.com",
+        "credits": 1
+      },
+      {
+        "id": "m-122",
+        "name": "Ivy Chen",
+        "email": "ivy.chen@example.com",
+        "credits": 5
+      },
+      {
+        "id": "m-123",
+        "name": "Leo Rossi",
+        "email": "leo.rossi@example.com",
+        "credits": 1
+      },
+      {
+        "id": "m-124",
+        "name": "Mila Novak",
+        "email": "mila.novak@example.com",
+        "credits": 3
+      },
+      {
+        "id": "m-125",
+        "name": "Sean Doyle",
+        "email": "sean.doyle@example.com",
+        "credits": 5
+      },
+      {
+        "id": "m-126",
+        "name": "Amara Obi",
+        "email": "amara.obi@example.com",
+        "credits": 4
+      },
+      {
+        "id": "m-127",
+        "name": "Hugo Laurent",
+        "email": "hugo.laurent@example.com",
+        "credits": 6
+      },
+      {
+        "id": "m-128",
+        "name": "Yuki Tan",
+        "email": "yuki.tan@example.com",
+        "credits": 4
+      },
+      {
+        "id": "m-129",
+        "name": "Rosa Silva",
+        "email": "rosa.silva@example.com",
+        "credits": 1
+      },
+      {
+        "id": "m-130",
+        "name": "Adam Kerr",
+        "email": "adam.kerr@example.com",
+        "credits": 9
+      },
+      {
+        "id": "m-131",
+        "name": "Lina Haddad",
+        "email": "lina.haddad@example.com",
+        "credits": 1
+      },
+      {
+        "id": "m-132",
+        "name": "Pete Walsh",
+        "email": "pete.walsh@example.com",
+        "credits": 6
+      },
+      {
+        "id": "m-133",
+        "name": "Sofia Berg",
+        "email": "sofia.berg@example.com",
+        "credits": 0
+      },
+      {
+        "id": "m-134",
+        "name": "Kai Morgan",
+        "email": "kai.morgan@example.com",
+        "credits": 8
+      },
+      {
+        "id": "m-135",
+        "name": "Tess Ward",
+        "email": "tess.ward@example.com",
+        "credits": 8
+      },
+      {
+        "id": "m-136",
+        "name": "Omar Farouk",
+        "email": "omar.farouk@example.com",
+        "credits": 3
+      },
+      {
+        "id": "m-137",
+        "name": "June Park",
+        "email": "june.park@example.com",
+        "credits": 3
+      },
+      {
+        "id": "m-138",
+        "name": "Eli Brooks",
+        "email": "eli.brooks@example.com",
+        "credits": 4
+      },
+      {
+        "id": "m-139",
+        "name": "Maren Holt",
+        "email": "maren.holt@example.com",
+        "credits": 3
+      },
+      {
+        "id": "m-140",
+        "name": "Noah Price",
+        "email": "noah.price@example.com",
+        "credits": 1
+      }
+    ],
+    "classes": [
+      {
+        "id": "c-2026-11-30-0700",
+        "type": "yoga",
+        "date": "2026-11-30",
+        "time": "07:00",
+        "durationMinutes": 60,
+        "instructor": "Maya Lind",
+        "room": "Studio A",
+        "level": "all levels",
+        "capacity": 16,
+        "booked": 16,
+        "equipment": "mat provided",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-11-30-1200",
+        "type": "spin",
+        "date": "2026-11-30",
+        "time": "12:00",
+        "durationMinutes": 45,
+        "instructor": "Theo Grant",
+        "room": "Bike room",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 6,
+        "equipment": "cycling shoes optional",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-11-30-1800",
+        "type": "pilates",
+        "date": "2026-11-30",
+        "time": "18:00",
+        "durationMinutes": 60,
+        "instructor": "Ines Duarte",
+        "room": "Studio B",
+        "level": "beginner",
+        "capacity": 8,
+        "booked": 8,
+        "equipment": "reformer",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-11-30-1900",
+        "type": "strength",
+        "date": "2026-11-30",
+        "time": "19:00",
+        "durationMinutes": 60,
+        "instructor": "Sam Cole",
+        "room": "Studio A",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 11,
+        "equipment": "kettlebells",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-01-0700",
+        "type": "yoga",
+        "date": "2026-12-01",
+        "time": "07:00",
+        "durationMinutes": 60,
+        "instructor": "Maya Lind",
+        "room": "Studio A",
+        "level": "all levels",
+        "capacity": 16,
+        "booked": 15,
+        "equipment": "mat provided",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-01-1200",
+        "type": "spin",
+        "date": "2026-12-01",
+        "time": "12:00",
+        "durationMinutes": 45,
+        "instructor": "Theo Grant",
+        "room": "Bike room",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 4,
+        "equipment": "cycling shoes optional",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-01-1800",
+        "type": "pilates",
+        "date": "2026-12-01",
+        "time": "18:00",
+        "durationMinutes": 60,
+        "instructor": "Ines Duarte",
+        "room": "Studio B",
+        "level": "beginner",
+        "capacity": 8,
+        "booked": 8,
+        "equipment": "reformer",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-01-1900",
+        "type": "strength",
+        "date": "2026-12-01",
+        "time": "19:00",
+        "durationMinutes": 60,
+        "instructor": "Sam Cole",
+        "room": "Studio A",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 12,
+        "equipment": "kettlebells",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-02-0700",
+        "type": "yoga",
+        "date": "2026-12-02",
+        "time": "07:00",
+        "durationMinutes": 60,
+        "instructor": "Maya Lind",
+        "room": "Studio A",
+        "level": "all levels",
+        "capacity": 16,
+        "booked": 16,
+        "equipment": "mat provided",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-02-1200",
+        "type": "spin",
+        "date": "2026-12-02",
+        "time": "12:00",
+        "durationMinutes": 45,
+        "instructor": "Theo Grant",
+        "room": "Bike room",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 5,
+        "equipment": "cycling shoes optional",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-02-1800",
+        "type": "pilates",
+        "date": "2026-12-02",
+        "time": "18:00",
+        "durationMinutes": 60,
+        "instructor": "Ines Duarte",
+        "room": "Studio B",
+        "level": "beginner",
+        "capacity": 8,
+        "booked": 8,
+        "equipment": "reformer",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-02-1900",
+        "type": "strength",
+        "date": "2026-12-02",
+        "time": "19:00",
+        "durationMinutes": 60,
+        "instructor": "Sam Cole",
+        "room": "Studio A",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 10,
+        "equipment": "kettlebells",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-03-0700",
+        "type": "yoga",
+        "date": "2026-12-03",
+        "time": "07:00",
+        "durationMinutes": 60,
+        "instructor": "Maya Lind",
+        "room": "Studio A",
+        "level": "all levels",
+        "capacity": 16,
+        "booked": 14,
+        "equipment": "mat provided",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-03-1200",
+        "type": "spin",
+        "date": "2026-12-03",
+        "time": "12:00",
+        "durationMinutes": 45,
+        "instructor": "Theo Grant",
+        "room": "Bike room",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 4,
+        "equipment": "cycling shoes optional",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-03-1800",
+        "type": "pilates",
+        "date": "2026-12-03",
+        "time": "18:00",
+        "durationMinutes": 60,
+        "instructor": "Ines Duarte",
+        "room": "Studio B",
+        "level": "beginner",
+        "capacity": 8,
+        "booked": 8,
+        "equipment": "reformer",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-03-1900",
+        "type": "strength",
+        "date": "2026-12-03",
+        "time": "19:00",
+        "durationMinutes": 60,
+        "instructor": "Sam Cole",
+        "room": "Studio A",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 12,
+        "equipment": "kettlebells",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-04-0700",
+        "type": "yoga",
+        "date": "2026-12-04",
+        "time": "07:00",
+        "durationMinutes": 60,
+        "instructor": "Maya Lind",
+        "room": "Studio A",
+        "level": "all levels",
+        "capacity": 16,
+        "booked": 15,
+        "equipment": "mat provided",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-04-1200",
+        "type": "spin",
+        "date": "2026-12-04",
+        "time": "12:00",
+        "durationMinutes": 45,
+        "instructor": "Theo Grant",
+        "room": "Bike room",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 7,
+        "equipment": "cycling shoes optional",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-04-1800",
+        "type": "pilates",
+        "date": "2026-12-04",
+        "time": "18:00",
+        "durationMinutes": 60,
+        "instructor": "Ines Duarte",
+        "room": "Studio B",
+        "level": "beginner",
+        "capacity": 8,
+        "booked": 8,
+        "equipment": "reformer",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-04-1900",
+        "type": "strength",
+        "date": "2026-12-04",
+        "time": "19:00",
+        "durationMinutes": 60,
+        "instructor": "Sam Cole",
+        "room": "Studio A",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 3,
+        "equipment": "kettlebells",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-05-0700",
+        "type": "yoga",
+        "date": "2026-12-05",
+        "time": "07:00",
+        "durationMinutes": 60,
+        "instructor": "Maya Lind",
+        "room": "Studio A",
+        "level": "all levels",
+        "capacity": 16,
+        "booked": 9,
+        "equipment": "mat provided",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-05-1200",
+        "type": "spin",
+        "date": "2026-12-05",
+        "time": "12:00",
+        "durationMinutes": 45,
+        "instructor": "Theo Grant",
+        "room": "Bike room",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 16,
+        "equipment": "cycling shoes optional",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-05-1800",
+        "type": "pilates",
+        "date": "2026-12-05",
+        "time": "18:00",
+        "durationMinutes": 60,
+        "instructor": "Ines Duarte",
+        "room": "Studio B",
+        "level": "beginner",
+        "capacity": 8,
+        "booked": 8,
+        "equipment": "reformer",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-05-1900",
+        "type": "strength",
+        "date": "2026-12-05",
+        "time": "19:00",
+        "durationMinutes": 60,
+        "instructor": "Sam Cole",
+        "room": "Studio A",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 8,
+        "equipment": "kettlebells",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-06-0700",
+        "type": "yoga",
+        "date": "2026-12-06",
+        "time": "07:00",
+        "durationMinutes": 60,
+        "instructor": "Maya Lind",
+        "room": "Studio A",
+        "level": "all levels",
+        "capacity": 16,
+        "booked": 7,
+        "equipment": "mat provided",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-06-1200",
+        "type": "spin",
+        "date": "2026-12-06",
+        "time": "12:00",
+        "durationMinutes": 45,
+        "instructor": "Theo Grant",
+        "room": "Bike room",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 11,
+        "equipment": "cycling shoes optional",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-06-1800",
+        "type": "pilates",
+        "date": "2026-12-06",
+        "time": "18:00",
+        "durationMinutes": 60,
+        "instructor": "Ines Duarte",
+        "room": "Studio B",
+        "level": "beginner",
+        "capacity": 8,
+        "booked": 6,
+        "equipment": "reformer",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      },
+      {
+        "id": "c-2026-12-06-1900",
+        "type": "strength",
+        "date": "2026-12-06",
+        "time": "19:00",
+        "durationMinutes": 60,
+        "instructor": "Sam Cole",
+        "room": "Studio A",
+        "level": "intermediate",
+        "capacity": 16,
+        "booked": 5,
+        "equipment": "kettlebells",
+        "notes": "Arrive 10 minutes early. Towels at the front desk."
+      }
+    ],
+    "bookings": [
+      {
+        "id": "b-1",
+        "memberId": "m-140",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-2",
+        "memberId": "m-136",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-3",
+        "memberId": "m-138",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-4",
+        "memberId": "m-121",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-5",
+        "memberId": "m-130",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-6",
+        "memberId": "m-112",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-7",
+        "memberId": "m-107",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-8",
+        "memberId": "m-123",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-9",
+        "memberId": "m-109",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-10",
+        "memberId": "m-137",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-11",
+        "memberId": "m-110",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-12",
+        "memberId": "m-124",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-13",
+        "memberId": "m-105",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-14",
+        "memberId": "m-139",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-15",
+        "memberId": "m-119",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-16",
+        "memberId": "m-104",
+        "classId": "c-2026-11-30-0700"
+      },
+      {
+        "id": "b-17",
+        "memberId": "m-126",
+        "classId": "c-2026-11-30-1200"
+      },
+      {
+        "id": "b-18",
+        "memberId": "m-130",
+        "classId": "c-2026-11-30-1200"
+      },
+      {
+        "id": "b-19",
+        "memberId": "m-132",
+        "classId": "c-2026-11-30-1200"
+      },
+      {
+        "id": "b-20",
+        "memberId": "m-120",
+        "classId": "c-2026-11-30-1200"
+      },
+      {
+        "id": "b-21",
+        "memberId": "m-104",
+        "classId": "c-2026-11-30-1200"
+      },
+      {
+        "id": "b-22",
+        "memberId": "m-138",
+        "classId": "c-2026-11-30-1200"
+      },
+      {
+        "id": "b-23",
+        "memberId": "m-117",
+        "classId": "c-2026-11-30-1800"
+      },
+      {
+        "id": "b-24",
+        "memberId": "m-139",
+        "classId": "c-2026-11-30-1800"
+      },
+      {
+        "id": "b-25",
+        "memberId": "m-124",
+        "classId": "c-2026-11-30-1800"
+      },
+      {
+        "id": "b-26",
+        "memberId": "m-131",
+        "classId": "c-2026-11-30-1800"
+      },
+      {
+        "id": "b-27",
+        "memberId": "m-118",
+        "classId": "c-2026-11-30-1800"
+      },
+      {
+        "id": "b-28",
+        "memberId": "m-112",
+        "classId": "c-2026-11-30-1800"
+      },
+      {
+        "id": "b-29",
+        "memberId": "m-116",
+        "classId": "c-2026-11-30-1800"
+      },
+      {
+        "id": "b-30",
+        "memberId": "m-137",
+        "classId": "c-2026-11-30-1800"
+      },
+      {
+        "id": "b-31",
+        "memberId": "m-134",
+        "classId": "c-2026-11-30-1900"
+      },
+      {
+        "id": "b-32",
+        "memberId": "m-117",
+        "classId": "c-2026-11-30-1900"
+      },
+      {
+        "id": "b-33",
+        "memberId": "m-115",
+        "classId": "c-2026-11-30-1900"
+      },
+      {
+        "id": "b-34",
+        "memberId": "m-103",
+        "classId": "c-2026-11-30-1900"
+      },
+      {
+        "id": "b-35",
+        "memberId": "m-106",
+        "classId": "c-2026-11-30-1900"
+      },
+      {
+        "id": "b-36",
+        "memberId": "m-101",
+        "classId": "c-2026-11-30-1900"
+      },
+      {
+        "id": "b-37",
+        "memberId": "m-136",
+        "classId": "c-2026-11-30-1900"
+      },
+      {
+        "id": "b-38",
+        "memberId": "m-132",
+        "classId": "c-2026-11-30-1900"
+      },
+      {
+        "id": "b-39",
+        "memberId": "m-128",
+        "classId": "c-2026-11-30-1900"
+      },
+      {
+        "id": "b-40",
+        "memberId": "m-120",
+        "classId": "c-2026-11-30-1900"
+      },
+      {
+        "id": "b-41",
+        "memberId": "m-114",
+        "classId": "c-2026-11-30-1900"
+      },
+      {
+        "id": "b-42",
+        "memberId": "m-127",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-43",
+        "memberId": "m-106",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-44",
+        "memberId": "m-105",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-45",
+        "memberId": "m-137",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-46",
+        "memberId": "m-122",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-47",
+        "memberId": "m-120",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-48",
+        "memberId": "m-125",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-49",
+        "memberId": "m-130",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-50",
+        "memberId": "m-128",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-51",
+        "memberId": "m-111",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-52",
+        "memberId": "m-102",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-53",
+        "memberId": "m-109",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-54",
+        "memberId": "m-121",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-55",
+        "memberId": "m-112",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-56",
+        "memberId": "m-118",
+        "classId": "c-2026-12-01-0700"
+      },
+      {
+        "id": "b-57",
+        "memberId": "m-130",
+        "classId": "c-2026-12-01-1200"
+      },
+      {
+        "id": "b-58",
+        "memberId": "m-109",
+        "classId": "c-2026-12-01-1200"
+      },
+      {
+        "id": "b-59",
+        "memberId": "m-132",
+        "classId": "c-2026-12-01-1200"
+      },
+      {
+        "id": "b-60",
+        "memberId": "m-140",
+        "classId": "c-2026-12-01-1200"
+      },
+      {
+        "id": "b-61",
+        "memberId": "m-128",
+        "classId": "c-2026-12-01-1800"
+      },
+      {
+        "id": "b-62",
+        "memberId": "m-114",
+        "classId": "c-2026-12-01-1800"
+      },
+      {
+        "id": "b-63",
+        "memberId": "m-124",
+        "classId": "c-2026-12-01-1800"
+      },
+      {
+        "id": "b-64",
+        "memberId": "m-111",
+        "classId": "c-2026-12-01-1800"
+      },
+      {
+        "id": "b-65",
+        "memberId": "m-108",
+        "classId": "c-2026-12-01-1800"
+      },
+      {
+        "id": "b-66",
+        "memberId": "m-132",
+        "classId": "c-2026-12-01-1800"
+      },
+      {
+        "id": "b-67",
+        "memberId": "m-135",
+        "classId": "c-2026-12-01-1800"
+      },
+      {
+        "id": "b-68",
+        "memberId": "m-139",
+        "classId": "c-2026-12-01-1800"
+      },
+      {
+        "id": "b-69",
+        "memberId": "m-139",
+        "classId": "c-2026-12-01-1900"
+      },
+      {
+        "id": "b-70",
+        "memberId": "m-102",
+        "classId": "c-2026-12-01-1900"
+      },
+      {
+        "id": "b-71",
+        "memberId": "m-128",
+        "classId": "c-2026-12-01-1900"
+      },
+      {
+        "id": "b-72",
+        "memberId": "m-130",
+        "classId": "c-2026-12-01-1900"
+      },
+      {
+        "id": "b-73",
+        "memberId": "m-118",
+        "classId": "c-2026-12-01-1900"
+      },
+      {
+        "id": "b-74",
+        "memberId": "m-136",
+        "classId": "c-2026-12-01-1900"
+      },
+      {
+        "id": "b-75",
+        "memberId": "m-106",
+        "classId": "c-2026-12-01-1900"
+      },
+      {
+        "id": "b-76",
+        "memberId": "m-104",
+        "classId": "c-2026-12-01-1900"
+      },
+      {
+        "id": "b-77",
+        "memberId": "m-120",
+        "classId": "c-2026-12-01-1900"
+      },
+      {
+        "id": "b-78",
+        "memberId": "m-132",
+        "classId": "c-2026-12-01-1900"
+      },
+      {
+        "id": "b-79",
+        "memberId": "m-138",
+        "classId": "c-2026-12-01-1900"
+      },
+      {
+        "id": "b-80",
+        "memberId": "m-117",
+        "classId": "c-2026-12-01-1900"
+      },
+      {
+        "id": "b-81",
+        "memberId": "m-104",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-82",
+        "memberId": "m-112",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-83",
+        "memberId": "m-126",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-84",
+        "memberId": "m-123",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-85",
+        "memberId": "m-121",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-86",
+        "memberId": "m-138",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-87",
+        "memberId": "m-115",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-88",
+        "memberId": "m-133",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-89",
+        "memberId": "m-125",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-90",
+        "memberId": "m-108",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-91",
+        "memberId": "m-118",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-92",
+        "memberId": "m-106",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-93",
+        "memberId": "m-107",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-94",
+        "memberId": "m-128",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-95",
+        "memberId": "m-140",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-96",
+        "memberId": "m-137",
+        "classId": "c-2026-12-02-0700"
+      },
+      {
+        "id": "b-97",
+        "memberId": "m-109",
+        "classId": "c-2026-12-02-1200"
+      },
+      {
+        "id": "b-98",
+        "memberId": "m-138",
+        "classId": "c-2026-12-02-1200"
+      },
+      {
+        "id": "b-99",
+        "memberId": "m-130",
+        "classId": "c-2026-12-02-1200"
+      },
+      {
+        "id": "b-100",
+        "memberId": "m-108",
+        "classId": "c-2026-12-02-1200"
+      },
+      {
+        "id": "b-101",
+        "memberId": "m-105",
+        "classId": "c-2026-12-02-1200"
+      },
+      {
+        "id": "b-102",
+        "memberId": "m-129",
+        "classId": "c-2026-12-02-1800"
+      },
+      {
+        "id": "b-103",
+        "memberId": "m-125",
+        "classId": "c-2026-12-02-1800"
+      },
+      {
+        "id": "b-104",
+        "memberId": "m-120",
+        "classId": "c-2026-12-02-1800"
+      },
+      {
+        "id": "b-105",
+        "memberId": "m-121",
+        "classId": "c-2026-12-02-1800"
+      },
+      {
+        "id": "b-106",
+        "memberId": "m-124",
+        "classId": "c-2026-12-02-1800"
+      },
+      {
+        "id": "b-107",
+        "memberId": "m-139",
+        "classId": "c-2026-12-02-1800"
+      },
+      {
+        "id": "b-108",
+        "memberId": "m-112",
+        "classId": "c-2026-12-02-1800"
+      },
+      {
+        "id": "b-109",
+        "memberId": "m-127",
+        "classId": "c-2026-12-02-1800"
+      },
+      {
+        "id": "b-110",
+        "memberId": "m-112",
+        "classId": "c-2026-12-02-1900"
+      },
+      {
+        "id": "b-111",
+        "memberId": "m-115",
+        "classId": "c-2026-12-02-1900"
+      },
+      {
+        "id": "b-112",
+        "memberId": "m-117",
+        "classId": "c-2026-12-02-1900"
+      },
+      {
+        "id": "b-113",
+        "memberId": "m-135",
+        "classId": "c-2026-12-02-1900"
+      },
+      {
+        "id": "b-114",
+        "memberId": "m-121",
+        "classId": "c-2026-12-02-1900"
+      },
+      {
+        "id": "b-115",
+        "memberId": "m-108",
+        "classId": "c-2026-12-02-1900"
+      },
+      {
+        "id": "b-116",
+        "memberId": "m-114",
+        "classId": "c-2026-12-02-1900"
+      },
+      {
+        "id": "b-117",
+        "memberId": "m-126",
+        "classId": "c-2026-12-02-1900"
+      },
+      {
+        "id": "b-118",
+        "memberId": "m-116",
+        "classId": "c-2026-12-02-1900"
+      },
+      {
+        "id": "b-119",
+        "memberId": "m-140",
+        "classId": "c-2026-12-02-1900"
+      },
+      {
+        "id": "b-120",
+        "memberId": "m-108",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-121",
+        "memberId": "m-131",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-122",
+        "memberId": "m-116",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-123",
+        "memberId": "m-129",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-124",
+        "memberId": "m-124",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-125",
+        "memberId": "m-115",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-126",
+        "memberId": "m-136",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-127",
+        "memberId": "m-127",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-128",
+        "memberId": "m-117",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-129",
+        "memberId": "m-107",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-130",
+        "memberId": "m-118",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-131",
+        "memberId": "m-133",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-132",
+        "memberId": "m-139",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-133",
+        "memberId": "m-106",
+        "classId": "c-2026-12-03-0700"
+      },
+      {
+        "id": "b-134",
+        "memberId": "m-118",
+        "classId": "c-2026-12-03-1200"
+      },
+      {
+        "id": "b-135",
+        "memberId": "m-137",
+        "classId": "c-2026-12-03-1200"
+      },
+      {
+        "id": "b-136",
+        "memberId": "m-140",
+        "classId": "c-2026-12-03-1200"
+      },
+      {
+        "id": "b-137",
+        "memberId": "m-130",
+        "classId": "c-2026-12-03-1200"
+      },
+      {
+        "id": "b-138",
+        "memberId": "m-107",
+        "classId": "c-2026-12-03-1800"
+      },
+      {
+        "id": "b-139",
+        "memberId": "m-136",
+        "classId": "c-2026-12-03-1800"
+      },
+      {
+        "id": "b-140",
+        "memberId": "m-101",
+        "classId": "c-2026-12-03-1800"
+      },
+      {
+        "id": "b-141",
+        "memberId": "m-137",
+        "classId": "c-2026-12-03-1800"
+      },
+      {
+        "id": "b-142",
+        "memberId": "m-125",
+        "classId": "c-2026-12-03-1800"
+      },
+      {
+        "id": "b-143",
+        "memberId": "m-131",
+        "classId": "c-2026-12-03-1800"
+      },
+      {
+        "id": "b-144",
+        "memberId": "m-123",
+        "classId": "c-2026-12-03-1800"
+      },
+      {
+        "id": "b-145",
+        "memberId": "m-130",
+        "classId": "c-2026-12-03-1800"
+      },
+      {
+        "id": "b-146",
+        "memberId": "m-117",
+        "classId": "c-2026-12-03-1900"
+      },
+      {
+        "id": "b-147",
+        "memberId": "m-135",
+        "classId": "c-2026-12-03-1900"
+      },
+      {
+        "id": "b-148",
+        "memberId": "m-114",
+        "classId": "c-2026-12-03-1900"
+      },
+      {
+        "id": "b-149",
+        "memberId": "m-133",
+        "classId": "c-2026-12-03-1900"
+      },
+      {
+        "id": "b-150",
+        "memberId": "m-128",
+        "classId": "c-2026-12-03-1900"
+      },
+      {
+        "id": "b-151",
+        "memberId": "m-116",
+        "classId": "c-2026-12-03-1900"
+      },
+      {
+        "id": "b-152",
+        "memberId": "m-112",
+        "classId": "c-2026-12-03-1900"
+      },
+      {
+        "id": "b-153",
+        "memberId": "m-134",
+        "classId": "c-2026-12-03-1900"
+      },
+      {
+        "id": "b-154",
+        "memberId": "m-122",
+        "classId": "c-2026-12-03-1900"
+      },
+      {
+        "id": "b-155",
+        "memberId": "m-139",
+        "classId": "c-2026-12-03-1900"
+      },
+      {
+        "id": "b-156",
+        "memberId": "m-131",
+        "classId": "c-2026-12-03-1900"
+      },
+      {
+        "id": "b-157",
+        "memberId": "m-126",
+        "classId": "c-2026-12-03-1900"
+      },
+      {
+        "id": "b-158",
+        "memberId": "m-104",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-159",
+        "memberId": "m-124",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-160",
+        "memberId": "m-120",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-161",
+        "memberId": "m-128",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-162",
+        "memberId": "m-139",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-163",
+        "memberId": "m-110",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-164",
+        "memberId": "m-105",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-165",
+        "memberId": "m-111",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-166",
+        "memberId": "m-116",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-167",
+        "memberId": "m-135",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-168",
+        "memberId": "m-138",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-169",
+        "memberId": "m-106",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-170",
+        "memberId": "m-103",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-171",
+        "memberId": "m-126",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-172",
+        "memberId": "m-107",
+        "classId": "c-2026-12-04-0700"
+      },
+      {
+        "id": "b-173",
+        "memberId": "m-134",
+        "classId": "c-2026-12-04-1200"
+      },
+      {
+        "id": "b-174",
+        "memberId": "m-102",
+        "classId": "c-2026-12-04-1200"
+      },
+      {
+        "id": "b-175",
+        "memberId": "m-125",
+        "classId": "c-2026-12-04-1200"
+      },
+      {
+        "id": "b-176",
+        "memberId": "m-139",
+        "classId": "c-2026-12-04-1200"
+      },
+      {
+        "id": "b-177",
+        "memberId": "m-108",
+        "classId": "c-2026-12-04-1200"
+      },
+      {
+        "id": "b-178",
+        "memberId": "m-110",
+        "classId": "c-2026-12-04-1200"
+      },
+      {
+        "id": "b-179",
+        "memberId": "m-118",
+        "classId": "c-2026-12-04-1200"
+      },
+      {
+        "id": "b-180",
+        "memberId": "m-109",
+        "classId": "c-2026-12-04-1800"
+      },
+      {
+        "id": "b-181",
+        "memberId": "m-101",
+        "classId": "c-2026-12-04-1800"
+      },
+      {
+        "id": "b-182",
+        "memberId": "m-105",
+        "classId": "c-2026-12-04-1800"
+      },
+      {
+        "id": "b-183",
+        "memberId": "m-139",
+        "classId": "c-2026-12-04-1800"
+      },
+      {
+        "id": "b-184",
+        "memberId": "m-130",
+        "classId": "c-2026-12-04-1800"
+      },
+      {
+        "id": "b-185",
+        "memberId": "m-124",
+        "classId": "c-2026-12-04-1800"
+      },
+      {
+        "id": "b-186",
+        "memberId": "m-110",
+        "classId": "c-2026-12-04-1800"
+      },
+      {
+        "id": "b-187",
+        "memberId": "m-140",
+        "classId": "c-2026-12-04-1800"
+      },
+      {
+        "id": "b-188",
+        "memberId": "m-119",
+        "classId": "c-2026-12-04-1900"
+      },
+      {
+        "id": "b-189",
+        "memberId": "m-123",
+        "classId": "c-2026-12-04-1900"
+      },
+      {
+        "id": "b-190",
+        "memberId": "m-127",
+        "classId": "c-2026-12-04-1900"
+      },
+      {
+        "id": "b-191",
+        "memberId": "m-134",
+        "classId": "c-2026-12-05-0700"
+      },
+      {
+        "id": "b-192",
+        "memberId": "m-118",
+        "classId": "c-2026-12-05-0700"
+      },
+      {
+        "id": "b-193",
+        "memberId": "m-130",
+        "classId": "c-2026-12-05-0700"
+      },
+      {
+        "id": "b-194",
+        "memberId": "m-117",
+        "classId": "c-2026-12-05-0700"
+      },
+      {
+        "id": "b-195",
+        "memberId": "m-116",
+        "classId": "c-2026-12-05-0700"
+      },
+      {
+        "id": "b-196",
+        "memberId": "m-140",
+        "classId": "c-2026-12-05-0700"
+      },
+      {
+        "id": "b-197",
+        "memberId": "m-127",
+        "classId": "c-2026-12-05-0700"
+      },
+      {
+        "id": "b-198",
+        "memberId": "m-109",
+        "classId": "c-2026-12-05-0700"
+      },
+      {
+        "id": "b-199",
+        "memberId": "m-135",
+        "classId": "c-2026-12-05-0700"
+      },
+      {
+        "id": "b-200",
+        "memberId": "m-114",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-201",
+        "memberId": "m-111",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-202",
+        "memberId": "m-133",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-203",
+        "memberId": "m-140",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-204",
+        "memberId": "m-135",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-205",
+        "memberId": "m-103",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-206",
+        "memberId": "m-137",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-207",
+        "memberId": "m-113",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-208",
+        "memberId": "m-123",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-209",
+        "memberId": "m-119",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-210",
+        "memberId": "m-108",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-211",
+        "memberId": "m-128",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-212",
+        "memberId": "m-106",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-213",
+        "memberId": "m-104",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-214",
+        "memberId": "m-105",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-215",
+        "memberId": "m-126",
+        "classId": "c-2026-12-05-1200"
+      },
+      {
+        "id": "b-216",
+        "memberId": "m-128",
+        "classId": "c-2026-12-05-1800"
+      },
+      {
+        "id": "b-217",
+        "memberId": "m-140",
+        "classId": "c-2026-12-05-1800"
+      },
+      {
+        "id": "b-218",
+        "memberId": "m-110",
+        "classId": "c-2026-12-05-1800"
+      },
+      {
+        "id": "b-219",
+        "memberId": "m-104",
+        "classId": "c-2026-12-05-1800"
+      },
+      {
+        "id": "b-220",
+        "memberId": "m-134",
+        "classId": "c-2026-12-05-1800"
+      },
+      {
+        "id": "b-221",
+        "memberId": "m-113",
+        "classId": "c-2026-12-05-1800"
+      },
+      {
+        "id": "b-222",
+        "memberId": "m-133",
+        "classId": "c-2026-12-05-1800"
+      },
+      {
+        "id": "b-223",
+        "memberId": "m-116",
+        "classId": "c-2026-12-05-1800"
+      },
+      {
+        "id": "b-224",
+        "memberId": "m-102",
+        "classId": "c-2026-12-05-1900"
+      },
+      {
+        "id": "b-225",
+        "memberId": "m-118",
+        "classId": "c-2026-12-05-1900"
+      },
+      {
+        "id": "b-226",
+        "memberId": "m-117",
+        "classId": "c-2026-12-05-1900"
+      },
+      {
+        "id": "b-227",
+        "memberId": "m-108",
+        "classId": "c-2026-12-05-1900"
+      },
+      {
+        "id": "b-228",
+        "memberId": "m-140",
+        "classId": "c-2026-12-05-1900"
+      },
+      {
+        "id": "b-229",
+        "memberId": "m-112",
+        "classId": "c-2026-12-05-1900"
+      },
+      {
+        "id": "b-230",
+        "memberId": "m-128",
+        "classId": "c-2026-12-05-1900"
+      },
+      {
+        "id": "b-231",
+        "memberId": "m-110",
+        "classId": "c-2026-12-05-1900"
+      },
+      {
+        "id": "b-232",
+        "memberId": "m-128",
+        "classId": "c-2026-12-06-0700"
+      },
+      {
+        "id": "b-233",
+        "memberId": "m-113",
+        "classId": "c-2026-12-06-0700"
+      },
+      {
+        "id": "b-234",
+        "memberId": "m-132",
+        "classId": "c-2026-12-06-0700"
+      },
+      {
+        "id": "b-235",
+        "memberId": "m-108",
+        "classId": "c-2026-12-06-0700"
+      },
+      {
+        "id": "b-236",
+        "memberId": "m-138",
+        "classId": "c-2026-12-06-0700"
+      },
+      {
+        "id": "b-237",
+        "memberId": "m-109",
+        "classId": "c-2026-12-06-0700"
+      },
+      {
+        "id": "b-238",
+        "memberId": "m-111",
+        "classId": "c-2026-12-06-0700"
+      },
+      {
+        "id": "b-239",
+        "memberId": "m-116",
+        "classId": "c-2026-12-06-1200"
+      },
+      {
+        "id": "b-240",
+        "memberId": "m-117",
+        "classId": "c-2026-12-06-1200"
+      },
+      {
+        "id": "b-241",
+        "memberId": "m-110",
+        "classId": "c-2026-12-06-1200"
+      },
+      {
+        "id": "b-242",
+        "memberId": "m-112",
+        "classId": "c-2026-12-06-1200"
+      },
+      {
+        "id": "b-243",
+        "memberId": "m-129",
+        "classId": "c-2026-12-06-1200"
+      },
+      {
+        "id": "b-244",
+        "memberId": "m-101",
+        "classId": "c-2026-12-06-1200"
+      },
+      {
+        "id": "b-245",
+        "memberId": "m-111",
+        "classId": "c-2026-12-06-1200"
+      },
+      {
+        "id": "b-246",
+        "memberId": "m-119",
+        "classId": "c-2026-12-06-1200"
+      },
+      {
+        "id": "b-247",
+        "memberId": "m-138",
+        "classId": "c-2026-12-06-1200"
+      },
+      {
+        "id": "b-248",
+        "memberId": "m-124",
+        "classId": "c-2026-12-06-1200"
+      },
+      {
+        "id": "b-249",
+        "memberId": "m-102",
+        "classId": "c-2026-12-06-1200"
+      },
+      {
+        "id": "b-250",
+        "memberId": "m-116",
+        "classId": "c-2026-12-06-1800"
+      },
+      {
+        "id": "b-251",
+        "memberId": "m-102",
+        "classId": "c-2026-12-06-1800"
+      },
+      {
+        "id": "b-252",
+        "memberId": "m-101",
+        "classId": "c-2026-12-06-1800"
+      },
+      {
+        "id": "b-253",
+        "memberId": "m-103",
+        "classId": "c-2026-12-06-1800"
+      },
+      {
+        "id": "b-254",
+        "memberId": "m-119",
+        "classId": "c-2026-12-06-1800"
+      },
+      {
+        "id": "b-255",
+        "memberId": "m-118",
+        "classId": "c-2026-12-06-1800"
+      },
+      {
+        "id": "b-256",
+        "memberId": "m-113",
+        "classId": "c-2026-12-06-1900"
+      },
+      {
+        "id": "b-257",
+        "memberId": "m-119",
+        "classId": "c-2026-12-06-1900"
+      },
+      {
+        "id": "b-258",
+        "memberId": "m-130",
+        "classId": "c-2026-12-06-1900"
+      },
+      {
+        "id": "b-259",
+        "memberId": "m-128",
+        "classId": "c-2026-12-06-1900"
+      },
+      {
+        "id": "b-260",
+        "memberId": "m-120",
+        "classId": "c-2026-12-06-1900"
+      }
+    ],
+    "handOffs": [],
+    "tickets": [],
+    "waitlists": {},
+    "nextBooking": 275
+  },
+  "booked": {
+    "b-1": "2026-11-25T16:40",
+    "b-2": "2026-11-28T12:11",
+    "b-3": "2026-11-28T07:40",
+    "b-4": "2026-11-28T20:32",
+    "b-5": "2026-11-25T16:55",
+    "b-6": "2026-11-25T19:16",
+    "b-7": "2026-11-28T09:35",
+    "b-8": "2026-11-29T20:03",
+    "b-9": "2026-11-26T07:13",
+    "b-10": "2026-11-29T08:01",
+    "b-11": "2026-11-27T18:16",
+    "b-12": "2026-11-28T07:55",
+    "b-13": "2026-11-26T20:58",
+    "b-14": "2026-11-25T12:22",
+    "b-15": "2026-11-26T07:48",
+    "b-16": "2026-11-28T11:23",
+    "b-17": "2026-11-25T11:57",
+    "b-18": "2026-11-29T18:18",
+    "b-19": "2026-11-29T14:49",
+    "b-20": "2026-11-25T20:25",
+    "b-21": "2026-11-25T10:42",
+    "b-22": "2026-11-28T17:37",
+    "b-23": "2026-11-27T15:33",
+    "b-24": "2026-11-27T11:47",
+    "b-25": "2026-11-27T13:53",
+    "b-26": "2026-11-25T18:12",
+    "b-27": "2026-11-28T13:22",
+    "b-28": "2026-11-26T18:14",
+    "b-29": "2026-11-27T16:03",
+    "b-30": "2026-11-25T20:15",
+    "b-31": "2026-11-29T10:55",
+    "b-32": "2026-11-25T18:10",
+    "b-33": "2026-11-26T16:38",
+    "b-34": "2026-11-25T08:52",
+    "b-35": "2026-11-28T10:17",
+    "b-36": "2026-11-28T15:01",
+    "b-37": "2026-11-29T11:28",
+    "b-38": "2026-11-25T12:17",
+    "b-39": "2026-11-29T12:31",
+    "b-40": "2026-11-25T19:58",
+    "b-41": "2026-11-25T07:25",
+    "b-42": "2026-11-28T17:37",
+    "b-43": "2026-11-30T19:00",
+    "b-44": "2026-11-28T17:09",
+    "b-45": "2026-11-27T15:14",
+    "b-46": "2026-11-30T14:28",
+    "b-47": "2026-11-28T09:42",
+    "b-48": "2026-11-29T16:32",
+    "b-49": "2026-11-28T10:16",
+    "b-50": "2026-11-26T18:58",
+    "b-51": "2026-11-27T18:09",
+    "b-52": "2026-11-30T10:05",
+    "b-53": "2026-11-29T09:13",
+    "b-54": "2026-11-26T13:04",
+    "b-55": "2026-11-29T10:01",
+    "b-56": "2026-11-28T13:03",
+    "b-57": "2026-11-30T15:16",
+    "b-58": "2026-11-30T13:53",
+    "b-59": "2026-11-28T14:01",
+    "b-60": "2026-11-29T20:19",
+    "b-61": "2026-11-27T11:32",
+    "b-62": "2026-11-26T19:03",
+    "b-63": "2026-11-30T09:42",
+    "b-64": "2026-11-27T13:50",
+    "b-65": "2026-11-27T12:25",
+    "b-66": "2026-11-27T07:37",
+    "b-67": "2026-11-26T14:20",
+    "b-68": "2026-11-26T19:47",
+    "b-69": "2026-11-29T17:03",
+    "b-70": "2026-11-29T09:11",
+    "b-71": "2026-11-26T13:43",
+    "b-72": "2026-11-26T08:25",
+    "b-73": "2026-11-29T18:29",
+    "b-74": "2026-11-29T15:40",
+    "b-75": "2026-11-30T16:26",
+    "b-76": "2026-11-29T13:41",
+    "b-77": "2026-11-26T20:42",
+    "b-78": "2026-11-27T10:10",
+    "b-79": "2026-11-28T11:52",
+    "b-80": "2026-11-26T20:35",
+    "b-81": "2026-11-27T12:26",
+    "b-82": "2026-11-29T10:18",
+    "b-83": "2026-11-28T07:12",
+    "b-84": "2026-11-28T17:33",
+    "b-85": "2026-11-27T08:14",
+    "b-86": "2026-11-30T14:20",
+    "b-87": "2026-11-29T14:40",
+    "b-88": "2026-12-01T12:01",
+    "b-89": "2026-11-28T16:33",
+    "b-90": "2026-11-29T12:42",
+    "b-91": "2026-11-28T14:15",
+    "b-92": "2026-11-27T17:00",
+    "b-93": "2026-11-28T16:44",
+    "b-94": "2026-11-30T20:50",
+    "b-95": "2026-11-27T12:42",
+    "b-96": "2026-11-28T20:38",
+    "b-97": "2026-12-01T07:53",
+    "b-98": "2026-11-30T11:49",
+    "b-99": "2026-11-30T16:26",
+    "b-100": "2026-11-27T19:28",
+    "b-101": "2026-11-28T12:41",
+    "b-102": "2026-11-30T07:07",
+    "b-103": "2026-11-30T08:20",
+    "b-104": "2026-12-01T14:56",
+    "b-105": "2026-12-01T17:56",
+    "b-106": "2026-11-27T20:01",
+    "b-107": "2026-11-30T11:36",
+    "b-108": "2026-11-27T15:56",
+    "b-109": "2026-12-01T20:11",
+    "b-110": "2026-12-01T08:39",
+    "b-111": "2026-11-29T07:16",
+    "b-112": "2026-12-01T18:44",
+    "b-113": "2026-11-28T07:54",
+    "b-114": "2026-11-27T10:42",
+    "b-115": "2026-11-28T18:59",
+    "b-116": "2026-12-01T19:00",
+    "b-117": "2026-12-01T07:56",
+    "b-118": "2026-11-27T14:45",
+    "b-119": "2026-12-01T07:44",
+    "b-120": "2026-11-29T13:51",
+    "b-121": "2026-11-30T07:18",
+    "b-122": "2026-12-02T18:13",
+    "b-123": "2026-12-01T14:16",
+    "b-124": "2026-11-28T17:10",
+    "b-125": "2026-12-02T17:43",
+    "b-126": "2026-11-30T16:46",
+    "b-127": "2026-11-29T13:20",
+    "b-128": "2026-11-30T17:21",
+    "b-129": "2026-11-28T13:02",
+    "b-130": "2026-12-01T15:37",
+    "b-131": "2026-12-02T19:30",
+    "b-132": "2026-12-02T20:50",
+    "b-133": "2026-11-30T10:31",
+    "b-134": "2026-12-02T19:27",
+    "b-135": "2026-11-30T10:09",
+    "b-136": "2026-11-29T13:30",
+    "b-137": "2026-12-01T15:15",
+    "b-138": "2026-11-30T12:46",
+    "b-139": "2026-11-30T08:11",
+    "b-140": "2026-12-01T19:32",
+    "b-141": "2026-11-29T12:43",
+    "b-142": "2026-12-01T09:18",
+    "b-143": "2026-11-29T13:43",
+    "b-144": "2026-11-29T07:57",
+    "b-145": "2026-12-01T19:36",
+    "b-146": "2026-11-29T17:49",
+    "b-147": "2026-11-29T18:52",
+    "b-148": "2026-12-02T11:58",
+    "b-149": "2026-11-29T19:29",
+    "b-150": "2026-11-28T08:08",
+    "b-151": "2026-11-28T19:29",
+    "b-152": "2026-12-01T19:59",
+    "b-153": "2026-11-30T07:55",
+    "b-154": "2026-11-28T19:31",
+    "b-155": "2026-11-28T12:39",
+    "b-156": "2026-12-01T18:54",
+    "b-157": "2026-12-02T18:33",
+    "b-158": "2026-11-30T14:50",
+    "b-159": "2026-11-29T09:31",
+    "b-160": "2026-12-01T14:22",
+    "b-161": "2026-11-29T20:12",
+    "b-162": "2026-12-02T13:27",
+    "b-163": "2026-11-30T09:17",
+    "b-164": "2026-12-02T18:48",
+    "b-165": "2026-12-01T18:20",
+    "b-166": "2026-11-30T08:38",
+    "b-167": "2026-11-29T07:30",
+    "b-168": "2026-12-03T14:58",
+    "b-169": "2026-12-01T17:43",
+    "b-170": "2026-11-29T15:04",
+    "b-171": "2026-12-03T14:57",
+    "b-172": "2026-12-02T15:34",
+    "b-173": "2026-12-01T13:13",
+    "b-174": "2026-11-29T09:10",
+    "b-175": "2026-11-29T18:06",
+    "b-176": "2026-12-02T09:50",
+    "b-177": "2026-12-01T10:55",
+    "b-178": "2026-12-02T14:45",
+    "b-179": "2026-11-30T18:29",
+    "b-180": "2026-12-02T19:26",
+    "b-181": "2026-12-02T09:22",
+    "b-182": "2026-11-29T14:24",
+    "b-183": "2026-12-02T15:18",
+    "b-184": "2026-12-02T13:54",
+    "b-185": "2026-12-03T17:51",
+    "b-186": "2026-12-01T09:29",
+    "b-187": "2026-12-01T20:30",
+    "b-188": "2026-12-04T14:40",
+    "b-189": "2026-11-30T15:15",
+    "b-190": "2026-11-30T18:31",
+    "b-191": "2026-12-02T10:19",
+    "b-192": "2026-11-30T09:50",
+    "b-193": "2026-11-30T18:30",
+    "b-194": "2026-12-04T11:33",
+    "b-195": "2026-11-30T16:36",
+    "b-196": "2026-12-03T14:10",
+    "b-197": "2026-12-03T14:33",
+    "b-198": "2026-12-02T16:54",
+    "b-199": "2026-12-02T13:05",
+    "b-200": "2026-12-01T16:13",
+    "b-201": "2026-11-29T07:19",
+    "b-202": "2026-11-29T13:03",
+    "b-203": "2026-12-04T20:13",
+    "b-204": "2026-12-04T20:20",
+    "b-205": "2026-11-30T07:27",
+    "b-206": "2026-12-03T12:22",
+    "b-207": "2026-12-02T17:20",
+    "b-208": "2026-12-03T20:13",
+    "b-209": "2026-12-03T07:59",
+    "b-210": "2026-12-03T10:23",
+    "b-211": "2026-12-04T16:50",
+    "b-212": "2026-12-04T12:17",
+    "b-213": "2026-12-03T17:49",
+    "b-214": "2026-12-03T10:36",
+    "b-215": "2026-12-03T17:29",
+    "b-216": "2026-12-03T14:21",
+    "b-217": "2026-11-30T17:45",
+    "b-218": "2026-11-30T16:00",
+    "b-219": "2026-11-30T14:24",
+    "b-220": "2026-11-30T11:09",
+    "b-221": "2026-12-03T18:19",
+    "b-222": "2026-11-30T07:39",
+    "b-223": "2026-12-04T08:57",
+    "b-224": "2026-11-29T19:47",
+    "b-225": "2026-12-02T12:35",
+    "b-226": "2026-12-02T17:50",
+    "b-227": "2026-12-04T17:52",
+    "b-228": "2026-12-01T11:25",
+    "b-229": "2026-12-02T19:20",
+    "b-230": "2026-11-30T08:26",
+    "b-231": "2026-12-01T17:18",
+    "b-232": "2026-12-03T07:19",
+    "b-233": "2026-12-05T20:49",
+    "b-234": "2026-12-03T11:26",
+    "b-235": "2026-12-02T15:49",
+    "b-236": "2026-12-03T11:54",
+    "b-237": "2026-12-04T20:33",
+    "b-238": "2026-11-29T15:32",
+    "b-239": "2026-12-04T12:32",
+    "b-240": "2026-12-04T09:51",
+    "b-241": "2026-12-02T12:42",
+    "b-242": "2026-12-03T09:51",
+    "b-243": "2026-12-05T19:16",
+    "b-244": "2026-12-05T11:48",
+    "b-245": "2026-11-28T13:32",
+    "b-246": "2026-12-03T18:50",
+    "b-247": "2026-12-04T15:42",
+    "b-248": "2026-12-04T16:31",
+    "b-249": "2026-11-28T16:24",
+    "b-250": "2026-12-05T08:53",
+    "b-251": "2026-11-28T14:14",
+    "b-252": "2026-12-05T08:40",
+    "b-253": "2026-12-04T08:34",
+    "b-254": "2026-12-02T19:14",
+    "b-255": "2026-12-01T17:06",
+    "b-256": "2026-12-01T08:59",
+    "b-257": "2026-12-03T10:10",
+    "b-258": "2026-12-05T07:28",
+    "b-259": "2026-12-03T19:19",
+    "b-260": "2026-12-03T11:10"
+  },
+  "cancellations": [
+    {
+      "id": "x-01",
+      "booking_id": "b-261",
+      "member_id": "m-117",
+      "class_id": "c-2026-11-30-0700",
+      "at": "2026-11-30T04:55"
+    },
+    {
+      "id": "x-02",
+      "booking_id": "b-262",
+      "member_id": "m-124",
+      "class_id": "c-2026-11-30-1900",
+      "at": "2026-11-29T12:30"
+    },
+    {
+      "id": "x-03",
+      "booking_id": "b-263",
+      "member_id": "m-117",
+      "class_id": "c-2026-12-01-0700",
+      "at": "2026-12-01T01:26"
+    },
+    {
+      "id": "x-04",
+      "booking_id": "b-264",
+      "member_id": "m-131",
+      "class_id": "c-2026-12-01-1200",
+      "at": "2026-11-29T09:29"
+    },
+    {
+      "id": "x-05",
+      "booking_id": "b-265",
+      "member_id": "m-109",
+      "class_id": "c-2026-12-02-0700",
+      "at": "2026-12-01T20:38"
+    },
+    {
+      "id": "x-06",
+      "booking_id": "b-266",
+      "member_id": "m-122",
+      "class_id": "c-2026-12-02-1800",
+      "at": "2026-12-02T14:39"
+    },
+    {
+      "id": "x-07",
+      "booking_id": "b-267",
+      "member_id": "m-136",
+      "class_id": "c-2026-12-03-1900",
+      "at": "2026-11-30T18:47"
+    },
+    {
+      "id": "x-08",
+      "booking_id": "b-268",
+      "member_id": "m-117",
+      "class_id": "c-2026-12-04-0700",
+      "at": "2026-12-04T05:48"
+    },
+    {
+      "id": "x-09",
+      "booking_id": "b-269",
+      "member_id": "m-113",
+      "class_id": "c-2026-12-04-1900",
+      "at": "2026-12-03T16:38"
+    },
+    {
+      "id": "x-10",
+      "booking_id": "b-270",
+      "member_id": "m-128",
+      "class_id": "c-2026-12-04-1900",
+      "at": "2026-12-04T12:53"
+    },
+    {
+      "id": "x-11",
+      "booking_id": "b-271",
+      "member_id": "m-140",
+      "class_id": "c-2026-12-04-1900",
+      "at": "2026-12-03T02:27"
+    },
+    {
+      "id": "x-12",
+      "booking_id": "b-272",
+      "member_id": "m-131",
+      "class_id": "c-2026-12-05-1200",
+      "at": "2026-12-04T07:49"
+    },
+    {
+      "id": "x-13",
+      "booking_id": "b-273",
+      "member_id": "m-103",
+      "class_id": "c-2026-12-05-1800",
+      "at": "2026-12-04T21:41"
+    },
+    {
+      "id": "x-14",
+      "booking_id": "b-274",
+      "member_id": "m-125",
+      "class_id": "c-2026-12-06-0700",
+      "at": "2026-12-04T06:25"
+    }
+  ],
+  "tickets": [
+    {
+      "id": "t-2026-11-30-01",
+      "at": "2026-11-30T04:59",
+      "closed_at": "2026-11-30T08:15",
+      "ticket": {
+        "member_id": "m-117",
+        "category": "late_cancellation",
+        "detail": "Monday 07:00 yoga, about 2 hours away.",
+        "booking_id": "b-261",
+        "what_to_do": "Decide whether to cancel and return the credit.",
+        "reason": "Ravi cancelled Monday's yoga late: overslept."
+      }
+    },
+    {
+      "id": "t-2026-11-30-02",
+      "at": "2026-11-30T11:05",
+      "closed_at": "2026-11-30T14:00",
+      "ticket": {
+        "member_id": "m-102",
+        "category": "membership",
+        "detail": "Has no credits left.",
+        "booking_id": null,
+        "what_to_do": "Tell the member the options for a class pack.",
+        "reason": "Ben wants to book Wednesday spin and asks how to buy more credits."
+      }
+    },
+    {
+      "id": "t-2026-12-01-01",
+      "at": "2026-12-01T01:30",
+      "closed_at": "2026-12-01T05:36",
+      "ticket": {
+        "member_id": "m-117",
+        "category": "late_cancellation",
+        "detail": "Tuesday 07:00 yoga, about 6 hours away.",
+        "booking_id": "b-263",
+        "what_to_do": "Decide whether to cancel and return the credit.",
+        "reason": "Ravi cancelled Tuesday's yoga late: a meeting moved."
+      }
+    },
+    {
+      "id": "t-2026-12-01-02",
+      "at": "2026-12-01T12:40",
+      "closed_at": null,
+      "ticket": {
+        "member_id": "m-118",
+        "category": "booking_problem",
+        "detail": "The app shows a booking the member cancelled.",
+        "booking_id": null,
+        "what_to_do": "Check the member's bookings and fix the app view.",
+        "reason": "Elena cancelled a class in the app, but it still shows as booked."
+      }
+    },
+    {
+      "id": "t-2026-12-01-03",
+      "at": "2026-12-01T19:20",
+      "closed_at": "2026-12-02T09:00",
+      "ticket": {
+        "member_id": "m-111",
+        "category": "membership",
+        "detail": "Ran out of credits mid-week.",
+        "booking_id": null,
+        "what_to_do": "Tell the member about the monthly unlimited plan.",
+        "reason": "Owen used the last credit and asks whether an unlimited plan exists."
+      }
+    },
+    {
+      "id": "t-2026-12-02-01",
+      "at": "2026-12-02T08:10",
+      "closed_at": null,
+      "ticket": {
+        "member_id": "m-109",
+        "category": "refund",
+        "detail": "Cancelled Wednesday 07:00 yoga about 10 hours ahead with a fever.",
+        "booking_id": "b-265",
+        "what_to_do": "Decide whether to return the credit.",
+        "reason": "Jonah was ill overnight and asks for the credit back for this morning's yoga."
+      }
+    },
+    {
+      "id": "t-2026-12-02-02",
+      "at": "2026-12-02T18:55",
+      "closed_at": "2026-12-03T10:00",
+      "ticket": {
+        "member_id": "m-122",
+        "category": "complaint",
+        "detail": "Studio B was cold during pilates.",
+        "booking_id": null,
+        "what_to_do": "Check the heating in Studio B.",
+        "reason": "Ivy says Studio B was too cold for the evening pilates class."
+      }
+    },
+    {
+      "id": "t-2026-12-02-03",
+      "at": "2026-12-02T20:30",
+      "closed_at": null,
+      "ticket": {
+        "member_id": "m-133",
+        "category": "membership",
+        "detail": "Has no credits left.",
+        "booking_id": null,
+        "what_to_do": "Tell the member the options for a class pack.",
+        "reason": "Sofia asks how to buy a ten-class pack, and whether it expires."
+      }
+    },
+    {
+      "id": "t-2026-12-03-01",
+      "at": "2026-12-03T09:45",
+      "closed_at": "2026-12-03T12:00",
+      "ticket": {
+        "member_id": null,
+        "category": "asks_for_person",
+        "detail": "Didn't give an email.",
+        "booking_id": null,
+        "what_to_do": "Call back about a corporate membership.",
+        "reason": "A visitor asked to speak to someone about memberships for a team of twelve."
+      }
+    },
+    {
+      "id": "t-2026-12-03-02",
+      "at": "2026-12-03T17:30",
+      "closed_at": null,
+      "ticket": {
+        "member_id": "m-112",
+        "category": "booking_problem",
+        "detail": "Pilates shows full every evening.",
+        "booking_id": null,
+        "what_to_do": "Tell the member how to join the waitlist, or offer another time.",
+        "reason": "Hana has tried to book evening pilates all week and it is always full."
+      }
+    },
+    {
+      "id": "t-2026-12-04-01",
+      "at": "2026-12-04T05:52",
+      "closed_at": "2026-12-04T09:08",
+      "ticket": {
+        "member_id": "m-117",
+        "category": "late_cancellation",
+        "detail": "Friday 07:00 yoga, about 1 hour away.",
+        "booking_id": "b-268",
+        "what_to_do": "Decide whether to cancel and return the credit.",
+        "reason": "Ravi cancelled Friday's yoga late: the third late cancellation this week."
+      }
+    },
+    {
+      "id": "t-2026-12-04-02",
+      "at": "2026-12-04T12:57",
+      "closed_at": "2026-12-04T15:33",
+      "ticket": {
+        "member_id": "m-128",
+        "category": "late_cancellation",
+        "detail": "Friday 19:00 strength, about 6 hours away.",
+        "booking_id": "b-270",
+        "what_to_do": "Decide whether to cancel and return the credit.",
+        "reason": "Yuki cancelled Friday's strength late: working late."
+      }
+    },
+    {
+      "id": "t-2026-12-04-03",
+      "at": "2026-12-04T15:40",
+      "closed_at": null,
+      "ticket": {
+        "member_id": "m-119",
+        "category": "membership",
+        "detail": "Has no credits left.",
+        "booking_id": null,
+        "what_to_do": "Tell the member the options for a class pack.",
+        "reason": "Marcus asks whether credits can be bought at the front desk on Saturday."
+      }
+    },
+    {
+      "id": "t-2026-12-04-04",
+      "at": "2026-12-04T19:50",
+      "closed_at": "2026-12-05T10:30",
+      "ticket": {
+        "member_id": "m-115",
+        "category": "complaint",
+        "detail": "Studio B was cold again.",
+        "booking_id": null,
+        "what_to_do": "Check the heating in Studio B.",
+        "reason": "Felix says Studio B was cold for Friday pilates too."
+      }
+    },
+    {
+      "id": "t-2026-12-04-05",
+      "at": "2026-12-04T21:45",
+      "closed_at": null,
+      "ticket": {
+        "member_id": "m-103",
+        "category": "late_cancellation",
+        "detail": "Saturday 18:00 pilates, about 20 hours away.",
+        "booking_id": "b-273",
+        "what_to_do": "Decide whether to cancel and return the credit.",
+        "reason": "Chloe cancelled Saturday's pilates late: a child is ill."
+      }
+    },
+    {
+      "id": "t-2026-12-05-01",
+      "at": "2026-12-05T09:10",
+      "closed_at": "2026-12-05T11:00",
+      "ticket": {
+        "member_id": "m-121",
+        "category": "other",
+        "detail": "Asks about parking.",
+        "booking_id": null,
+        "what_to_do": "Tell the member where to park on Saturdays.",
+        "reason": "Kofi asks whether the lot behind the studio is open on Saturdays."
+      }
+    },
+    {
+      "id": "t-2026-12-06-01",
+      "at": "2026-12-06T10:05",
+      "closed_at": null,
+      "ticket": {
+        "member_id": "m-130",
+        "category": "membership",
+        "detail": "Asks about pausing a membership.",
+        "booking_id": null,
+        "what_to_do": "Tell the member how to pause for a month.",
+        "reason": "Adam is travelling in January and asks whether the membership can be paused."
+      }
+    },
+    {
+      "id": "t-2026-12-06-02",
+      "at": "2026-12-06T16:45",
+      "closed_at": null,
+      "ticket": {
+        "member_id": "m-138",
+        "category": "refund",
+        "detail": "Charged twice for a class pack.",
+        "booking_id": null,
+        "what_to_do": "Check the payment and refund the second charge.",
+        "reason": "Eli says the card was charged twice for one class pack."
+      }
+    }
+  ]
+}

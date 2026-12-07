@@ -29,7 +29,7 @@ the hook does with the coordinator's own calls.
 
 | Name | Kind | Used by |
 |---|---|---|
-| `LATE_CANCELLATION_HOURS` | constant | `src/overnight.ts` |
+| `LATE_CANCELLATION_HOURS` | constant | `src/overnight.ts`, `src/report.ts` |
 | `tools` | constant | `src/agent.ts`, `test/agent.test.ts` |
 | `Chat` | interface | `src/agent.ts` |
 | `memberFacts` | function | `src/agent.ts` |
@@ -49,8 +49,8 @@ the hook does with the coordinator's own calls.
 
 | Name | Kind | Used by |
 |---|---|---|
-| `MODEL` | constant | `src/main.ts`, `src/eval-main.ts`, `src/web-main.ts`, `src/overnight.ts`, `src/overnight-main.ts`, `src/sort-check-main.ts`, `test/agent.test.ts` |
-| `EFFORT` | constant | `src/eval-main.ts`, `src/overnight.ts`, `src/overnight-main.ts`, `src/sort-check-main.ts`, `test/agent.test.ts` |
+| `MODEL` | constant | `src/main.ts`, `src/eval-main.ts`, `src/web-main.ts`, `src/overnight.ts`, `src/overnight-main.ts`, `src/sort-check-main.ts`, `src/report.ts`, `test/agent.test.ts` |
+| `EFFORT` | constant | `src/eval-main.ts`, `src/overnight.ts`, `src/overnight-main.ts`, `src/sort-check-main.ts`, `src/report.ts`, `test/agent.test.ts` |
 | `MAX_TOKENS` | constant | none outside this file |
 | `RETRY_MAX_TOKENS` | constant | `test/agent.test.ts` |
 | `MAX_TOOL_ROUNDS` | constant | `test/agent.test.ts` |
@@ -71,7 +71,7 @@ the hook does with the coordinator's own calls.
 | `NOTHING_TO_EDIT` | constant | none outside this file |
 | `CANT_EDIT` | constant | none outside this file |
 | `MAX_REPLY_USD` | constant | none outside this file |
-| `TEAM_ENV` | constant | none outside this file |
+| `TEAM_ENV` | constant | `src/report.ts` |
 | `coordinatorPrompt` | function | `test/agent.test.ts` |
 | `studioAgents` | function | none outside this file |
 | `CoordinatorAgent` | class | `src/main.ts`, `src/eval.ts`, `test/agent.test.ts` |

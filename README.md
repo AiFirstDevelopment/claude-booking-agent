@@ -935,6 +935,76 @@ rest) and removes it when it no longer is; that the weekly sample holds every ca
 the week has, the one rare ticket included; that the label is never sent to the sort; and that the table above is the
 committed runs, scored in code. No earlier test changed.
 
+## The owner's weekly report
+
+Every Monday the studio's owner wants one page: how full each class type was, who cancelled late, what the front desk
+was asked most, and anything that needs a decision. That is two pieces of reading that don't depend on each other,
+each sizeable, each needing only a summary back: the job step 19 said a team suits. `src/report.ts` is a coordinator
+on the Agent SDK with two analysts, the orchestrator-workers shape: "a central LLM dynamically breaks down tasks,
+delegates them to worker LLMs, and synthesizes their results"
+([Building effective agents](https://www.anthropic.com/engineering/building-effective-agents),
+[Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents)).
+
+- **The week.** `evals/report/week-2026-11-30.json` is an invented week: the studio's records (step 20's
+  `Studio.fromJSON`), when each standing booking was made, the week's 14 cancellations and its 18 tickets, each step 21's
+  ticket wrapped as `{ id, at, closed_at, ticket }` since a ticket has no id or time of its own.
+- **Two analysts, one tool each.** `bookings-analyst` has only `bookings_week` (the classes with how full they were,
+  every cancellation with `late` worked out by step 9's 24 hours, and the members who ran out of credits);
+  `desk-analyst` has only `tickets_week` (every ticket, open or closed, an open one's days open). Both are read-only,
+  and a hook refuses a call from anyone but the tool's own analyst, the coordinator included. Neither has the Agent
+  tool, so neither starts another.
+- **The goal, the format and the bounds, not the steps.** Each analyst's prompt says what the owner wants to know, what
+  a good finding looks like, the week it may read and the JSON to return, `{"findings": [{"claim", "sources": [{"kind",
+  "id", "date"}]}]}`: "an objective, an output format, guidance on the tools and sources to use, and clear task
+  boundaries" ([How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system)).
+- **Both at once.** The coordinator's prompt says "send both analysts in one response": neither needs the other, so the
+  report waits for the slower one, not both one after the other. Whether Claude does is its choice, so every run
+  records it.
+- **Every claim with its sources, checked in code.** Each claim carries the records it rests on, by kind, id and date
+  ([Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations):
+  "cite quotes and sources for each of its claims"). The coordinator returns the report in a JSON schema (the SDK's
+  structured output), and `checkReport` looks up every source in the week: a source that isn't there, or is there with
+  another date or kind, and a claim with none, are printed **unsourced**. The check says a claim's records exist, not
+  that the claim reads them right.
+- **Summary first, a section a topic.** The report opens with a summary the owner can read alone, then one section a
+  topic, the class numbers as a table with each row's sources.
+
+Try it (on your key, about $0.35 a report):
+
+```bash
+npm run report -- --week 2026-11-30
+```
+
+It writes `reports/2026-11-30.md` and `.json`.
+
+### The real run
+
+The report written three times, on `claude-opus-5-5` at effort `low`, in `evals/report/runs/`:
+
+| Run | Claims | Sourced | Unsourced | Both analysts in one response | Seconds | Cost |
+|---|---|---|---|---|---|---|
+| 1 | 26 | 26 | 0 | yes | 73.3 | $0.36 |
+| 2 | 23 | 23 | 0 | yes | 74.7 | $0.36 |
+| 3 | 29 | 29 | 0 | yes | 72.5 | $0.34 |
+| all | 78 | 78 | 0 | 3 of 3 | 73.5 a report | $1.06 |
+
+In all three runs the coordinator sent both analysts in one response, every claim and table row cited records that are
+in the week with the kind and date given, and every source the report cites was one an analyst's findings gave. Each
+report opened with its summary and put the class numbers in one table.
+
+What the check can't catch shows in run 3. It says m-117 made "3 of the week's 6 late cancellations" and that "8 of the
+14 cancellations were on time"; the week has 7 late and 7 on time (runs 1 and 2 say 7). Both claims cite records that
+are in the week, so both pass: the count came wrong from the bookings analyst's findings, and the coordinator carried
+it over. A source shows where to look; a person, or a count done in code, still has to check the number.
+
+`npm test` runs none of it for real. On the fake SDK of step 19 it checks that each analyst has only its own tool and
+the output format in its prompt, and the coordinator's prompt the instruction to send both at once; that a scripted
+run starts both in one response, each calling only its own tool, and that an analyst calling the other's tool fails
+the fake's check; that the hook refuses an analyst's tool to the coordinator and to the other analyst; that analysts started one after the
+other are recorded as two responses; that a claim whose source isn't in the week (an unknown id, another date, another
+kind, or none) is printed unsourced; that the report opens with its summary, then its sections, the table with its
+sources; and that the table above is the committed runs, each re-checked in code with every cited source one an analyst gave. No earlier test changed.
+
 ## Follow a step
 
 Start your own branch at the commit tagged `start`, then for each step: take the step's tests from its tag, run them
@@ -986,6 +1056,11 @@ Step 34 checks the sort: take its tests, the labelled set and the runs, with the
 (`git checkout step-34 -- test package.json evals README.md docs/code-map.md`), then write `src/sort-check.ts`,
 `src/sort-check-main.ts`, `src/weekly-sample.ts`, `src/weekly-sample-main.ts`, `readThreshold` and `routeToPerson` in
 `src/overnight.ts`, and the threshold read in `src/overnight-main.ts` until they pass.
+Step 35 adds the weekly report: take its tests, the week and the runs, with the code map's new rows
+(`git checkout step-35 -- test package.json .gitignore evals README.md docs/code-map.md`), then write `src/report.ts`
+(`ReportWeek`, `REPORT_TOOLS`, `reportHooks`, `FINDINGS_FORMAT`, `reportAgents`, `reportPrompt`, `MAX_REPORT_USD`,
+`ReportAgent`, `checkReport`, `renderReport`, `runsTable`, and the types `Report` and `ReportRun`) and
+`src/report-main.ts` until they pass.
 
 After your change:
 
@@ -1040,6 +1115,7 @@ returns to the finished agent.
 | 32 | A second reviewer that never saw the change: one `claude -p` a changed file and one across them, started together; a `confidence` on every finding, `low` ones listed for a person in one summary comment, never inline; and an eval of six planted problems reviewed by the session that wrote them, by a fresh `claude -p`, and by the passes | [Best practices](https://code.claude.com/docs/en/best-practices), [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) |
 | 33 | The overnight sort: the day's tickets sorted for the morning shift as one Message Batch at half the price, one request a ticket with its id as `custom_id`, results matched by id, only server errors and expired requests sent again, a sample on the Messages API first, and when to submit so the morning can count on it | [Batch processing](https://platform.claude.com/docs/en/build-with-claude/batch-processing), [Pricing](https://platform.claude.com/docs/en/about-claude/pricing), [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) |
 | 34 | Is the overnight sort right? 120 tickets labelled before any sort, the sort scored in code with a row a category, its own confidence used to route tickets to a person only once checked against them, and a weekly read from every category | [Define success criteria and build evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests), [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) |
+| 35 | The owner's weekly report: a coordinator sends two analysts in one response, each with only its own read-only tool and told the goal, the format and its bounds; every claim comes back with its records, checked in code, the summary first and a section a topic | [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents), [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system), [Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations) |
 
 ## License
 

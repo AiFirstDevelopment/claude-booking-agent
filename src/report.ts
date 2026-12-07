@@ -1,0 +1,575 @@
+// Step 35: the owner's weekly report. A coordinator (the Agent SDK, as step 19) sends two analysts out in the same
+// response, each with only its own read-only tool: bookings-analyst reads the week's classes, cancellations and members
+// who ran out of credits; desk-analyst reads the week's tickets. Each is told the goal, what a good finding looks like
+// and the format to return, not the steps. Each returns findings as JSON, every claim with the records it rests on; the
+// coordinator writes the report from them, and checkReport, in code, checks every source against the week's records.
+import { readFileSync } from 'node:fs'
+import { type AgentDefinition, createSdkMcpServer, type HookCallbackMatcher, type HookEvent, type Options, query, type SDKMessage, tool } from '@anthropic-ai/claude-agent-sdk'
+import { z } from 'zod'
+import { EFFORT, MODEL, TEAM_ENV } from './agent.ts'
+import type { DayTicket } from './overnight.ts'
+import { Studio, type StudioRecords } from './studio.ts'
+import { LATE_CANCELLATION_HOURS } from './tools.ts'
+
+/** A cancelled booking: which, whose, which class and when it was cancelled (YYYY-MM-DDTHH:MM, studio time). */
+export interface Cancellation {
+  id: string
+  booking_id: string
+  member_id: string
+  class_id: string
+  at: string
+}
+
+/** A ticket of the week as the front desk keeps it: step 21's ticket with its id, when it came and when it was closed. */
+export interface WeekTicket extends DayTicket {
+  /** When the front desk closed it, or null while it is open. */
+  closed_at: string | null
+}
+
+/** A week of the studio as saved: the records (step 20), when each standing booking was made, and beside them what the
+ * records don't keep: the cancellations and the tickets with their ids and times. */
+export interface WeekFile {
+  /** The Monday the week starts, YYYY-MM-DD. */
+  week: string
+  /** When the report is written, YYYY-MM-DDTHH:MM: the studio's clock for ticket ages. */
+  now: string
+  records: StudioRecords
+  /** Booking id to when it was made. */
+  booked: Record<string, string>
+  cancellations: Cancellation[]
+  tickets: WeekTicket[]
+}
+
+/** The kinds of record a claim can rest on, each with the date it carries in the analysts' tools. */
+export const SOURCE_KINDS = ['class', 'cancellation', 'member', 'ticket'] as const
+export type SourceKind = (typeof SOURCE_KINDS)[number]
+
+export interface Source {
+  kind: SourceKind
+  id: string
+  /** The record's own date, YYYY-MM-DD, as its tool gives it. */
+  date: string
+}
+
+export interface Claim {
+  claim: string
+  sources: Source[]
+}
+
+/** What each analyst returns, and nothing else. */
+export interface Findings {
+  findings: Claim[]
+}
+
+export interface ReportTable {
+  columns: string[]
+  rows: { cells: string[]; sources: Source[] }[]
+}
+
+/** The report as the coordinator returns it: the summary first, then a section a topic. */
+export interface Report {
+  summary: Claim[]
+  sections: { title: string; table?: ReportTable; claims: Claim[] }[]
+}
+
+/** A week loaded: its studio from the saved records, and the records the analysts' tools read, each with its date. */
+export class ReportWeek {
+  readonly studio: Studio
+  readonly start: string
+  readonly end: string
+  readonly dates: string[]
+
+  constructor(readonly file: WeekFile) {
+    this.studio = Studio.fromJSON(file.records, file.now)
+    this.start = file.week
+    this.dates = Array.from({ length: 7 }, (_, i) => addDays(file.week, i))
+    this.end = this.dates[6]
+  }
+
+  static read(path: string) {
+    return new ReportWeek(JSON.parse(readFileSync(path, 'utf8')) as WeekFile)
+  }
+
+  /** What bookings_week returns: every class with how full it was, every cancellation, every member who ran out. */
+  bookingsWeek() {
+    const classes = this.dates.flatMap((date) => this.studio.searchClasses(date, 'any'))
+    const cancellations = this.file.cancellations.map((c) => {
+      const cls = classes.find((k) => k.id === c.class_id)!
+      const hours = (Date.parse(`${cls.date}T${cls.time}Z`) - Date.parse(`${c.at}Z`)) / 3_600_000
+      return {
+        id: c.id,
+        date: c.at.slice(0, 10),
+        cancelled_at: c.at,
+        member_id: c.member_id,
+        class_id: cls.id,
+        class: `${cls.type} ${cls.date} ${cls.time}`,
+        hours_before_class: Math.round(hours * 10) / 10,
+        // Late as the studio's rule says (step 9): under 24 hours before the class.
+        late: hours < LATE_CANCELLATION_HOURS,
+      }
+    })
+    const bookings = this.file.records.bookings
+    const members = this.file.records.members
+      .filter((m) => m.credits === 0)
+      .flatMap((m) => {
+        // The day the last credit went: when the member's latest booking of the week was made.
+        const last = bookings.filter((b) => b.memberId === m.id && this.file.booked[b.id]).sort((a, b) => this.file.booked[a.id].localeCompare(this.file.booked[b.id])).at(-1)
+        const at = last && this.file.booked[last.id]
+        return at && this.inWeek(at) ? [{ id: m.id, date: at.slice(0, 10), name: m.name, credits: 0, last_booking: last.id, last_booking_class: last.classId }] : []
+      })
+    return {
+      week: { start: this.start, end: this.end },
+      classes: classes.map((c) => ({
+        id: c.id,
+        date: c.date,
+        time: c.time,
+        type: c.type,
+        capacity: c.capacity,
+        booked: c.booked,
+        cancellations: cancellations.filter((x) => x.class_id === c.id).length,
+      })),
+      cancellations,
+      members_out_of_credits: members,
+    }
+  }
+
+  /** What tickets_week returns: every ticket that came in the week, open or closed, an open one's age in days. */
+  ticketsWeek() {
+    const now = Date.parse(`${this.file.now}Z`)
+    return {
+      week: { start: this.start, end: this.end },
+      now: this.file.now,
+      tickets: this.file.tickets
+        .filter((t) => this.inWeek(t.at))
+        .map((t) => ({
+          id: t.id,
+          date: t.at.slice(0, 10),
+          at: t.at,
+          open: t.closed_at === null,
+          closed_at: t.closed_at,
+          ...(t.closed_at === null ? { days_open: Math.floor(((now - Date.parse(`${t.at}Z`)) / 86_400_000) * 10) / 10 } : {}),
+          ...t.ticket,
+        })),
+    }
+  }
+
+  private inWeek(at: string) {
+    return at.slice(0, 10) >= this.start && at.slice(0, 10) <= this.end
+  }
+
+  /** Every record a claim may cite: kind:id to the date its tool gives it. */
+  sources(): Map<string, string> {
+    const index = new Map<string, string>()
+    const { classes, cancellations, members_out_of_credits } = this.bookingsWeek()
+    for (const c of classes) index.set(`class:${c.id}`, c.date)
+    for (const c of cancellations) index.set(`cancellation:${c.id}`, c.date)
+    for (const m of members_out_of_credits) index.set(`member:${m.id}`, m.date)
+    for (const t of this.ticketsWeek().tickets) index.set(`ticket:${t.id}`, t.date)
+    return index
+  }
+}
+
+const addDays = (date: string, days: number) => {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+/** The two analysts' tools, each read-only, on one MCP server inside the program. */
+export const REPORT_TOOLS = { bookings: 'mcp__report__bookings_week', desk: 'mcp__report__tickets_week' } as const
+
+/** Which analyst may call which tool: the hook refuses any other call, the coordinator's own included. */
+export const TOOL_OWNER: Record<string, string> = { [REPORT_TOOLS.bookings]: 'bookings-analyst', [REPORT_TOOLS.desk]: 'desk-analyst' }
+
+function reportServer(week: ReportWeek) {
+  const weekInput = { week: z.string().describe('The Monday the week starts, YYYY-MM-DD.') }
+  const answer = (input: { week: string }, read: () => unknown) =>
+    input.week === week.start
+      ? { content: [{ type: 'text' as const, text: JSON.stringify(read()) }] }
+      : { content: [{ type: 'text' as const, text: `Only the week of ${week.start} is loaded.` }], isError: true }
+  return createSdkMcpServer({
+    name: 'report',
+    version: '1.0.0',
+    tools: [
+      tool(
+        'bookings_week',
+        "Read-only. The week's classes (id, date, time, type, capacity, booked, cancellations), every cancellation (id, date, member, class, hours before the class, late: under 24 hours) and the members whose credits ran out in the week (id, date the last credit went, last booking).",
+        weekInput,
+        async (input) => answer(input, () => week.bookingsWeek()),
+        { annotations: { readOnlyHint: true } },
+      ),
+      tool(
+        'tickets_week',
+        "Read-only. The week's front-desk tickets: id, date, when it came, open or closed, days open for an open one, category, detail, what to do, reason, member and booking.",
+        weekInput,
+        async (input) => answer(input, () => week.ticketsWeek()),
+        { annotations: { readOnlyHint: true } },
+      ),
+    ],
+  })
+}
+
+/** Each tool for its own analyst only: the coordinator's own call, or another analyst's, is refused. */
+export function reportHooks(): Partial<Record<HookEvent, HookCallbackMatcher[]>> {
+  return {
+    PreToolUse: [
+      {
+        matcher: 'mcp__report__.*',
+        hooks: [
+          async (input) => {
+            // agent_id is set only inside a subagent; agent_type says which one.
+            const { tool_name, agent_id, agent_type } = input as { tool_name: string; agent_id?: string; agent_type?: string }
+            if (agent_id && agent_type === TOOL_OWNER[tool_name]) return {}
+            const reason = `Not allowed: ${tool_name} is ${TOOL_OWNER[tool_name] ?? 'no analyst'}'s tool.`
+            return { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: reason } }
+          },
+        ],
+      },
+    ],
+  }
+}
+
+/** The format each analyst returns, in its prompt word for word. */
+export const FINDINGS_FORMAT = [
+  'Reply with JSON only, no other text:',
+  '{"findings": [{"claim": "...", "sources": [{"kind": "class|cancellation|member|ticket", "id": "...", "date": "YYYY-MM-DD"}]}]}',
+  "Every claim lists every record it rests on, each by its kind, its id and its own date field as the tool gives it.",
+  'A claim with no record behind it is not a finding: leave it out.',
+].join('\n')
+
+/** The two analysts, each with only its own tool and the goal, the format and its bounds; never the steps. */
+export function reportAgents(week: ReportWeek): Record<string, AgentDefinition> {
+  const common = { model: MODEL, effort: EFFORT, permissionMode: 'dontAsk' as const, maxTurns: 4 }
+  const bounds = `The week is ${week.start} to ${week.end}. Read only that week, with your one tool. Don't write the report: the coordinator does.`
+  return {
+    'bookings-analyst': {
+      description: "Reads the week's classes, cancellations and members' credits. Use it for how full classes were, late cancellations and members who ran out of credits.",
+      prompt: [
+        "You find what the studio's owner should know about the week's bookings at Juniper Street Studio.",
+        bounds,
+        'The goal: how full each class type and time was over the week, which cancellations were late and who made them,',
+        'and which members ran out of credits. A good finding is specific and counted (for example, which class ran full',
+        'every day, or which member cancelled late more than once) and says why the owner might care.',
+        FINDINGS_FORMAT,
+      ].join('\n'),
+      tools: [REPORT_TOOLS.bookings],
+      ...common,
+    },
+    'desk-analyst': {
+      description: "Reads the week's front-desk tickets. Use it for what members asked for most and which tickets are still open.",
+      prompt: [
+        "You find what the studio's owner should know about the week at Juniper Street Studio's front desk.",
+        bounds,
+        'The goal: what members asked for most (by category and by what they actually wanted), anything that came up more',
+        'than once, and the open tickets older than two days. A good finding is specific and counted and names the',
+        'decision it needs, if any.',
+        FINDINGS_FORMAT,
+      ].join('\n'),
+      tools: [REPORT_TOOLS.desk],
+      ...common,
+    },
+  }
+}
+
+/** The coordinator's prompt: the report's goal and its quality bar, not a list of steps. */
+export const reportPrompt = (week: ReportWeek) =>
+  [
+    "You write the weekly report for the owner of Juniper Street Studio, a fitness studio. The owner reads it on Monday",
+    'morning and wants one page: how full each class type was, who cancelled late, what the front desk was asked most,',
+    'and anything that needs a decision.',
+    `The week is ${week.start} to ${week.end}.`,
+    'You have two analysts, started with the Agent tool: bookings-analyst reads the bookings, desk-analyst the tickets.',
+    'Neither needs the other, so send both analysts in one response. Each sees only the task you write: give it the week.',
+    'Each returns findings as JSON, every claim with the records it rests on.',
+    'The report is good when: every claim keeps the sources its finding gave, unchanged; it says nothing the analysts',
+    "didn't find; the summary comes first, a few claims a busy owner reads alone; then one section a topic; the class",
+    'numbers are a table (one row a class type and time, its sources the classes it counts); and anything that needs a',
+    "decision says so. Return it in the output format.",
+  ].join('\n')
+
+const SOURCE_SCHEMA = {
+  type: 'object',
+  properties: { kind: { type: 'string', enum: [...SOURCE_KINDS] }, id: { type: 'string' }, date: { type: 'string' } },
+  required: ['kind', 'id', 'date'],
+  additionalProperties: false,
+}
+const CLAIM_SCHEMA = {
+  type: 'object',
+  properties: { claim: { type: 'string' }, sources: { type: 'array', items: SOURCE_SCHEMA } },
+  required: ['claim', 'sources'],
+  additionalProperties: false,
+}
+/** The report's shape, for the SDK's structured output. */
+export const REPORT_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: { type: 'array', items: CLAIM_SCHEMA },
+    sections: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          table: {
+            type: 'object',
+            properties: {
+              columns: { type: 'array', items: { type: 'string' } },
+              rows: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: { cells: { type: 'array', items: { type: 'string' } }, sources: { type: 'array', items: SOURCE_SCHEMA } },
+                  required: ['cells', 'sources'],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ['columns', 'rows'],
+            additionalProperties: false,
+          },
+          claims: { type: 'array', items: CLAIM_SCHEMA },
+        },
+        required: ['title', 'claims'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['summary', 'sections'],
+  additionalProperties: false,
+}
+
+/** The most one report may spend, both analysts included, in US dollars. */
+export const MAX_REPORT_USD = 1
+
+/** One claim, or one table row, after the check: sourced only when it has sources and every one is in the week. */
+export interface Checked {
+  sourced: boolean
+  /** Why not: no source, or each source that isn't in the week as given. */
+  problems: string[]
+}
+
+export interface ReportCheck {
+  claims: number
+  sourced: number
+  unsourced: number
+  /** Each unsourced claim or row, with why. */
+  failures: { text: string; problems: string[] }[]
+}
+
+/** Checks one claim's sources against the week: each id must be a record of that kind, with that date. */
+function checkSources(index: Map<string, string>, sources: Source[]): Checked {
+  if (!sources.length) return { sourced: false, problems: ['no source'] }
+  const problems = sources.flatMap((s) => {
+    const date = index.get(`${s.kind}:${s.id}`)
+    if (date === undefined) return [`${s.kind} ${s.id} is not in the week`]
+    if (date !== s.date) return [`${s.kind} ${s.id} is dated ${date}, not ${s.date}`]
+    return []
+  })
+  return { sourced: problems.length === 0, problems }
+}
+
+/** Every claim and table row of the report, checked against the week's records. */
+export function checkReport(week: ReportWeek, report: Report): { check: ReportCheck; marks: Map<object, Checked> } {
+  const index = week.sources()
+  const marks = new Map<object, Checked>()
+  const items: { item: object; text: string; sources: Source[] }[] = [
+    ...report.summary.map((c) => ({ item: c, text: c.claim, sources: c.sources })),
+    ...report.sections.flatMap((s) => [
+      ...(s.table?.rows ?? []).map((r) => ({ item: r, text: r.cells.join(' | '), sources: r.sources })),
+      ...s.claims.map((c) => ({ item: c, text: c.claim, sources: c.sources })),
+    ]),
+  ]
+  const failures: ReportCheck['failures'] = []
+  for (const { item, text, sources } of items) {
+    const checked = checkSources(index, sources ?? [])
+    marks.set(item, checked)
+    if (!checked.sourced) failures.push({ text, problems: checked.problems })
+  }
+  const sourced = items.length - failures.length
+  return { check: { claims: items.length, sourced, unsourced: failures.length, failures }, marks }
+}
+
+const key = (s: Source) => `${s.kind} ${s.id}`
+
+/** Every source the report cites, in its claims and its tables' rows. */
+const allSources = (report: Report) => [
+  ...report.summary.flatMap((c) => c.sources),
+  ...report.sections.flatMap((s) => [...(s.table?.rows ?? []).flatMap((r) => r.sources), ...s.claims.flatMap((c) => c.sources)]),
+]
+
+const cite = (sources: Source[]) => sources.map((s) => `${s.kind} ${s.id}, ${s.date}`).join('; ')
+const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ')
+
+/** The report as the owner reads it: the summary first, then each section; every claim with its sources, or marked. */
+export function renderReport(week: ReportWeek, report: Report, marks?: Map<object, Checked>): string {
+  const mark = (item: object, sources: Source[]) => {
+    const checked = marks?.get(item)
+    if (checked && !checked.sourced) return `**unsourced** (${checked.problems.join('; ')})`
+    return `sources: ${cite(sources)}`
+  }
+  const claim = (c: Claim) => `- ${c.claim} (${mark(c, c.sources)})`
+  const lines = [`# Weekly report: ${week.start} to ${week.end}`, '', '## Summary', '', ...report.summary.map(claim)]
+  for (const section of report.sections) {
+    lines.push('', `## ${section.title}`, '')
+    if (section.table) {
+      lines.push(`| ${[...section.table.columns, 'Sources'].map(cell).join(' | ')} |`, `|${'---|'.repeat(section.table.columns.length + 1)}`)
+      for (const row of section.table.rows) lines.push(`| ${[...row.cells, mark(row, row.sources)].map(cell).join(' | ')} |`)
+      if (section.claims.length) lines.push('')
+    }
+    lines.push(...section.claims.map(claim))
+  }
+  return lines.join('\n') + '\n'
+}
+
+/** One report's run: the report, the check, and what the team did to write it. */
+export interface ReportRun {
+  week: string
+  model: string
+  effort: string
+  report: Report | null
+  markdown: string
+  check: ReportCheck | null
+  /** The analysts started, in order, and the coordinator response each came in (1 for the first). */
+  spawns: { agent: string; response: number }[]
+  /** Whether both analysts were started in the same coordinator response. */
+  bothInOneResponse: boolean
+  /** Each analyst's findings as it returned them, or its text when that wasn't the JSON asked for. */
+  findings: { agent: string; findings: number | null; text: string }[]
+  /** Sources the report cites that no analyst's findings gave: the report should carry its findings' sources over. */
+  sourcesNotInFindings: string[]
+  costUsd: number
+  seconds: number
+  subtype: string
+}
+
+/** The first JSON object in a text: an analyst may wrap it in a code fence. */
+function jsonIn(text: string): unknown {
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start < 0 || end < start) return undefined
+  try {
+    return JSON.parse(text.slice(start, end + 1))
+  } catch {
+    return undefined
+  }
+}
+
+const textOfResult = (content: unknown) =>
+  typeof content === 'string' ? content : Array.isArray(content) ? content.map((c: { text?: string }) => c.text ?? '').join('\n') : ''
+
+/**
+ * Step 35: the owner's weekly report from a coordinator and two analysts. The coordinator's only built-in tool starts
+ * them; each analyst has only its own read-only tool; the report comes back in the output format and every source is
+ * checked in code before it is printed.
+ */
+export class ReportAgent {
+  constructor(
+    private readonly week: ReportWeek,
+    private readonly run = query,
+    private readonly clock = () => Date.now(),
+  ) {}
+
+  options(): Options {
+    return {
+      model: MODEL,
+      effort: EFFORT,
+      systemPrompt: reportPrompt(this.week),
+      // The coordinator's only built-in tool starts the analysts; none of your own Claude Code settings or files.
+      tools: ['Agent'],
+      agents: reportAgents(this.week),
+      mcpServers: { report: reportServer(this.week) },
+      hooks: reportHooks(),
+      allowedTools: ['Agent', REPORT_TOOLS.bookings, REPORT_TOOLS.desk],
+      // A fork would copy the coordinator's tools and context into a subagent: no forks.
+      disallowedTools: ['Agent(fork)'],
+      settingSources: [],
+      settings: { autoMemoryEnabled: false },
+      strictMcpConfig: true,
+      permissionMode: 'dontAsk',
+      title: 'Weekly report',
+      // Step 19's team settings: no background subagents, none built in, no nesting, two at once, every agent on MODEL.
+      env: { ...process.env, ...TEAM_ENV },
+      maxBudgetUsd: MAX_REPORT_USD,
+      maxTurns: 6,
+      outputFormat: { type: 'json_schema', schema: REPORT_SCHEMA },
+    }
+  }
+
+  async write(): Promise<ReportRun> {
+    const started = this.clock()
+    const run: ReportRun = {
+      week: this.week.start,
+      model: MODEL,
+      effort: EFFORT,
+      report: null,
+      markdown: '',
+      check: null,
+      spawns: [],
+      bothInOneResponse: false,
+      findings: [],
+      sourcesNotInFindings: [],
+      costUsd: 0,
+      seconds: 0,
+      subtype: '',
+    }
+    // Claude Code streams each block of one response as a message of its own, with the response's id: spawns are
+    // counted by response, so two blocks of one response count as one.
+    const responses: string[] = []
+    const spawnIds = new Map<string, string>()
+    const prompt = `Write the weekly report for the week of ${this.week.start}.`
+    for await (const message of this.run({ prompt, options: this.options() }) as AsyncIterable<SDKMessage>) {
+      if (message.type === 'assistant' && !message.parent_tool_use_id) {
+        const key = (message.message as { id?: string }).id ?? message.uuid
+        for (const block of message.message.content) {
+          if (block.type !== 'tool_use' || (block.name !== 'Agent' && block.name !== 'Task')) continue
+          if (!responses.includes(key)) responses.push(key)
+          const agent = String((block.input as { subagent_type?: string }).subagent_type)
+          run.spawns.push({ agent, response: responses.indexOf(key) + 1 })
+          spawnIds.set(block.id, agent)
+        }
+      }
+      if (message.type === 'user' && !message.parent_tool_use_id && Array.isArray(message.message.content)) {
+        for (const block of message.message.content as { type: string; tool_use_id?: string; content?: unknown }[]) {
+          const agent = block.type === 'tool_result' && spawnIds.get(block.tool_use_id!)
+          if (!agent) continue
+          const text = textOfResult(block.content)
+          const parsed = jsonIn(text) as Findings | undefined
+          run.findings.push({ agent, findings: Array.isArray(parsed?.findings) ? parsed.findings.length : null, text })
+        }
+      }
+      if (message.type !== 'result') continue
+      run.costUsd = message.total_cost_usd
+      run.seconds = Math.round((this.clock() - started) / 100) / 10
+      run.subtype = message.subtype
+      if (message.subtype === 'success' && !message.is_error) {
+        run.report = ((message as { structured_output?: unknown }).structured_output ?? jsonIn(message.result) ?? null) as Report | null
+      }
+    }
+    const analysts = new Set(run.spawns.filter((s) => s.agent in reportAgents(this.week)).map((s) => s.agent))
+    run.bothInOneResponse = analysts.size === 2 && run.spawns.some((a) => run.spawns.some((b) => a.agent !== b.agent && a.response === b.response))
+    if (!run.report) {
+      run.markdown = `# Weekly report: ${this.week.start} to ${this.week.end}\n\nNo report: the run ended with ${run.subtype || 'no result'}.\n`
+      return run
+    }
+    const { check, marks } = checkReport(this.week, run.report)
+    run.check = check
+    const found = new Set(run.findings.flatMap((f) => ((jsonIn(f.text) as Findings | undefined)?.findings ?? []).flatMap((c) => (c.sources ?? []).map(key))))
+    run.sourcesNotInFindings = [...new Set(allSources(run.report).map(key))].filter((k) => !found.has(k))
+    run.markdown = renderReport(this.week, run.report, marks)
+    return run
+  }
+}
+
+/** The committed runs' table: one row a run, and the totals. */
+export function runsTable(runs: ReportRun[]): string {
+  const lines = ['| Run | Claims | Sourced | Unsourced | Both analysts in one response | Seconds | Cost |', '|---|---|---|---|---|---|---|']
+  runs.forEach((r, i) => {
+    const c = r.check ?? { claims: 0, sourced: 0, unsourced: 0 }
+    lines.push(`| ${i + 1} | ${c.claims} | ${c.sourced} | ${c.unsourced} | ${r.bothInOneResponse ? 'yes' : 'no'} | ${r.seconds} | $${r.costUsd.toFixed(2)} |`)
+  })
+  const sum = (f: (r: ReportRun) => number) => runs.reduce((n, r) => n + f(r), 0)
+  lines.push(
+    `| all | ${sum((r) => r.check?.claims ?? 0)} | ${sum((r) => r.check?.sourced ?? 0)} | ${sum((r) => r.check?.unsourced ?? 0)} | ${runs.filter((r) => r.bothInOneResponse).length} of ${runs.length} | ${(sum((r) => r.seconds) / runs.length).toFixed(1)} a report | $${sum((r) => r.costUsd).toFixed(2)} |`,
+  )
+  return lines.join('\n')
+}
